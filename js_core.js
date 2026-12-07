@@ -1,0 +1,557 @@
+/* =========================================================
+ * js_core.js — मुख्य स्टेट, सिंक, टीम रोल, सेटिंग्स व QR पोस्टर
+ * ========================================================= */
+
+var $ = function(id) { return document.getElementById(id); };
+var show = function(id) { var el = $(id); if (el) el.style.display = 'flex'; };
+var hide = function(id) { var el = $(id); if (el) el.style.display = 'none'; };
+
+var mem = {};
+var store = {
+  get: function(k) { try { return localStorage.getItem(k); } catch (e) { return mem[k] || null; } },
+  set: function(k, v) { try { localStorage.setItem(k, v); } catch (e) { mem[k] = v; } }
+};
+
+var KEY = "sanjay_agri_final_v1";
+var DAYS = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"];
+
+var DEF_TM = [
+  { id: "TM-1", name: "संजय कुशवाहा", phone: "9140606330", role: "मालिक" },
+  { id: "TM-2", name: "त्रिलोकी कुशवाहा", phone: "9838267597", role: "टीम" },
+  { id: "TM-3", name: "विनोद कुशवाहा", phone: "8115681667", role: "ड्राइवर + टीम" },
+  { id: "TM-4", name: "ठकुरी राम", phone: "8736818816", role: "ड्राइवर + टीम" }
+];
+
+var DEF_WK = [
+  { id: "W-1", name: "विनोद कुशवाहा", phone: "8115681667", payType: "both", rate: 15, fixedRate: 400, fixedPeriod: "दिन", totalQuintal: 0, totalEarned: 0, totalPaid: 0 },
+  { id: "W-2", name: "ठकुरी राम", phone: "8736818816", payType: "quintal", rate: 15, fixedRate: 0, fixedPeriod: "दिन", totalQuintal: 0, totalEarned: 0, totalPaid: 0 }
+];
+
+var cMode = 'select', bkMode = 'select', trId = 1, calcChg = 0, role = 'owner', lgTp = 'owner', syncing = false;
+var fDateISO = "", actBkId = null, mcActBkId = null, edTxId = null, edCId = null, edTmId = null, edWId = null;
+var cfCb = null, wAct = { id: null, tp: null }, cpCId = null, promCId = null;
+var cFil = 'all', expM = 'exp', repP = 'today';
+
+var D = {
+  settings: {
+    shopName: "संजय एग्रीकल्चर वर्क्स",
+    upiId: "9876543210@paytm",
+    teenaKg: 15,
+    ratePerQuintal: 200,
+    passOwner: "9999",
+    passStaff: "1111",
+    t1Model: "महिंद्रा 575 DI",
+    t1Veh: "UP 65 AB 1234",
+    t2Model: "महिंद्रा 275 DI",
+    t2Veh: "UP 65 CD 5678",
+    serviceLimitQtl: 100,
+    t1LastServiceQtl: 0,
+    t2LastServiceQtl: 0,
+    defaultPumpName: "पेट्रोल पंप",
+    baseWebUrl: "",
+    machineRates: []
+  },
+  customers: [
+    { id: "CUST-CASH", name: "नकद ग्राहक", phone: "-", village: "सामान्य", paddyQty: "", paddyUnit: "कुंतल", currentBalance: 0, promiseDate: "" }
+  ],
+  workers: DEF_WK.slice(),
+  workerLedger: [],
+  teamContacts: DEF_TM.slice(),
+  bookings: [],
+  bookingRequests: [],
+  handledRequestIds: [],
+  transactions: [],
+  machineWorks: [],
+  expenses: [],
+  pumpLedger: [],
+  otherIncomes: [],
+  customerPayments: []
+};
+
+function alertBox(m, ic) { $('alIc').innerText = ic || "ℹ️"; $('alMg').innerText = m; show('alModal'); }
+function confirmBox(m, fn) { cfCb = fn; $('cfMg').innerText = m; show('cfModal'); }
+function ansCf(ok) { hide('cfModal'); if (ok && cfCb) { var f = cfCb; cfCb = null; f(); } else cfCb = null; }
+function toast(m) { var t = $('toast'); t.innerText = m; t.style.display = 'block'; setTimeout(function() { t.style.display = 'none'; }, 2800); }
+function rnd(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+
+function offISO(n) {
+  var d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+}
+
+function recISO(r) {
+  if (r.dateISO && /^\d{4}-\d{2}-\d{2}$/.test(r.dateISO)) return r.dateISO;
+  if (r.timestamp) {
+    var d = new Date(r.timestamp);
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+  if (r.date) {
+    var m = String(r.date).match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (m) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+  }
+  return offISO(0);
+}
+
+function dispISO(iso) {
+  if (!iso) return { s: "", day: "", tag: "" };
+  var p = iso.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]);
+  var tag = iso === offISO(0) ? " (आज)" : (iso === offISO(1) ? " (कल)" : (iso === offISO(2) ? " (परसों)" : ""));
+  return {
+    s: ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + "/" + d.getFullYear(),
+    day: DAYS[d.getDay()],
+    tag: tag
+  };
+}
+
+function tm12(t) {
+  if (!t) return "";
+  var p = t.split(":");
+  if (p.length < 2) return t;
+  var h = +p[0], sfx = h < 12 ? "सुबह" : (h < 17 ? "दोपहर" : "शाम");
+  return ((h % 12) || 12) + ":" + p[1] + " " + sfx;
+}
+
+function pTxt(q, u) {
+  var n = parseFloat(q);
+  return (!isNaN(n) && n > 0) ? (n + " " + (u || "कुंतल")) : "";
+}
+
+function normW() {
+  ['workerLedger', 'otherIncomes', 'customerPayments', 'bookingRequests', 'handledRequestIds', 'pumpLedger', 'machineWorks'].forEach(function(k) {
+    if (!Array.isArray(D[k])) D[k] = [];
+  });
+  if (typeof ensureMachineData === 'function') ensureMachineData();
+  D.workers.forEach(function(w) {
+    if (w.payType === 'fixed' && (w.fixedRate === undefined || w.fixedRate === null)) { w.fixedRate = +w.rate || 0; w.rate = 0; }
+    if (w.fixedRate === undefined) w.fixedRate = 0;
+    var es = D.workerLedger.filter(function(l) { return l.workerId === w.id; });
+    if (es.length) {
+      var q = 0, e = 0, p = 0;
+      es.forEach(function(l) { q += +l.quintal || 0; e += +l.credit || 0; p += +l.debit || 0; });
+      w.totalQuintal = rnd(q); w.totalEarned = rnd(e); w.totalPaid = rnd(p);
+    } else if ((+w.totalEarned || 0) > 0 || (+w.totalPaid || 0) > 0) {
+      var td = offISO(0), ds = dispISO(td).s;
+      if ((+w.totalEarned || 0) > 0) D.workerLedger.push({ id: "WL-OP-E-" + w.id, dateISO: td, dateDisplay: ds, workerId: w.id, workerName: w.name, type: "fixed", quintal: +w.totalQuintal || 0, rate: 0, credit: +w.totalEarned, debit: 0, note: "पिछला बकाया" });
+      if ((+w.totalPaid || 0) > 0) D.workerLedger.push({ id: "WL-OP-P-" + w.id, dateISO: td, dateDisplay: ds, workerId: w.id, workerName: w.name, type: "payment", quintal: 0, rate: 0, credit: 0, debit: +w.totalPaid, note: "पिछला भुगतान" });
+    }
+  });
+}
+
+function saveLoc() { store.set(KEY, JSON.stringify(D)); }
+
+function init() {
+  var raw = store.get(KEY);
+  if (raw) {
+    try {
+      var p = JSON.parse(raw);
+      if (p && typeof p === 'object') {
+        if (p.settings) D.settings = Object.assign(D.settings, p.settings);
+        ['customers', 'workers', 'workerLedger', 'teamContacts', 'bookings', 'bookingRequests', 'handledRequestIds', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'otherIncomes', 'customerPayments'].forEach(function(k) {
+          if (Array.isArray(p[k]) && (p[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts'))) D[k] = p[k];
+        });
+      }
+    } catch (e) {}
+  }
+  if (!D.teamContacts.length) D.teamContacts = DEF_TM.slice();
+  if (!D.workers.length) D.workers = DEF_WK.slice();
+  normW();
+
+  if (store.get("dhan_kutai_user_role") === 'staff') role = 'staff';
+  fDateISO = offISO(0);
+
+  loadStUI();
+  updCustDD();
+  updVilFil();
+  updWDD();
+  updTrLbl();
+  if (typeof onBkWorkTypeChg === 'function') onBkWorkTypeChg();
+  setBkOff(0);
+  if (typeof mcInitUI === 'function') mcInitUI();
+  applyRole();
+  onWChg(1); onWChg(2);
+  recalc();
+  refDash();
+  updBookQr();
+  setupNet();
+
+  if (navigator.onLine) {
+    loadFromCloud(true);
+    if (typeof google !== "undefined" && google.script && google.script.run) {
+      google.script.run.withSuccessHandler(function(u) {
+        if (u && (!D.settings.baseWebUrl || (location.hostname.indexOf("github.io") !== -1 && D.settings.baseWebUrl.indexOf("script.google.com") !== -1))) {
+          D.settings.baseWebUrl = u;
+          $('stUrl').value = u;
+          saveLoc();
+          updBookQr();
+        }
+      }).getWebAppUrl();
+    }
+  }
+}
+
+function loadFromCloud(sil) {
+  if (!navigator.onLine || typeof google === "undefined" || !google.script || !google.script.run) {
+    if (!sil) toast("📵 ऑफलाइन मोड");
+    return;
+  }
+  if (!sil) toast("🔄 Google Sheet से ताज़ा डेटा ला रहे हैं...");
+  google.script.run.withSuccessHandler(function(r) {
+    if (r && r.status === "success" && r.data) {
+      var d = r.data;
+      var keepGhUrl = (location.hostname.indexOf("github.io") !== -1) ? (window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, "/")) : "";
+      if (d.settings) D.settings = Object.assign(D.settings, d.settings);
+      if (keepGhUrl && (!D.settings.baseWebUrl || D.settings.baseWebUrl.indexOf("script.google.com") !== -1)) {
+        D.settings.baseWebUrl = keepGhUrl;
+      }
+      ['customers', 'workers', 'workerLedger', 'teamContacts', 'bookings', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'otherIncomes', 'customerPayments'].forEach(function(k) {
+        if (Array.isArray(d[k]) && (d[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts'))) D[k] = d[k];
+      });
+      if (Array.isArray(d.bookingRequests)) {
+        D.bookingRequests = d.bookingRequests.filter(function(x) { return D.handledRequestIds.indexOf(x.id) === -1; });
+      }
+      normW(); saveLoc(); loadStUI(); updCustDD(); updVilFil(); updWDD();
+      onWChg(1); onWChg(2); updTrLbl(); renderBookings(); renderWList(); renderCusts(); renderExp(); renderTm();
+      if (typeof mcInitUI === 'function') mcInitUI();
+      refDash(); updBookQr();
+      if (!sil) toast("✅ ताज़ा डेटा अपडेट हो गया!");
+    }
+  }).withFailureHandler(function() {
+    if (!sil) toast("⚠️ डेटा लोड नहीं हो सका — config.js लिंक जाँचें");
+  }).loadDataFromDrive();
+}
+
+function syncCloud(sil) {
+  if (!navigator.onLine || typeof google === "undefined" || !google.script || !google.script.run) return;
+  syncing = true;
+  $('netBdg').className = "bdg b-syn"; $('netDot').innerText = "🔄"; $('netTxt').innerText = "...";
+  google.script.run
+    .withSuccessHandler(function(r) {
+      syncing = false; updNet();
+      if (r && Array.isArray(r.bookingRequests)) {
+        D.bookingRequests = r.bookingRequests.filter(function(x) { return D.handledRequestIds.indexOf(x.id) === -1; });
+        saveLoc(); renderBookings(); refDash();
+      }
+      if (!sil) alertBox("सारा हिसाब, पासबुक, मशीन कार्य व बुकिंग Google Sheet में सिंक हो गया।", "✅");
+    })
+    .withFailureHandler(function() {
+      syncing = false; updNet();
+      if (!sil) alertBox("सिंक नहीं हो सका, डेटा फोन में सुरक्षित है।", "⚠️");
+    })
+    .saveAllDataToDriveAndSheet(D);
+}
+
+function triggerManualSync() {
+  if (!navigator.onLine) { toast("📵 फोन ऑफलाइन है"); return; }
+  syncCloud(false);
+}
+
+function updNet() {
+  var o = navigator.onLine;
+  $('netBdg').className = o ? "bdg b-on" : "bdg b-off";
+  $('netDot').innerText = o ? "🟢" : "⚪";
+  $('netTxt').innerText = o ? "सिंक" : "ऑफलाइन";
+}
+
+function setupNet() {
+  updNet();
+  window.addEventListener('online', function() { updNet(); toast("📶 ऑनलाइन! सिंक हो रहा है..."); syncCloud(true); });
+  window.addEventListener('offline', function() { updNet(); toast("📵 ऑफलाइन: डेटा फोन में सेव रहेगा"); });
+  setInterval(function() { if (navigator.onLine && !syncing) syncCloud(true); }, 300000);
+}
+
+function applyRole() {
+  var st = role === 'staff';
+  if (st) { mcActBkId = null; }
+
+  $('roleBdg').className = st ? 'bdg b-stf' : 'bdg b-own';
+  $('roleBdg').innerHTML = st ? '👷 टीम' : '👑 मालिक';
+
+  ['navDashboard', 'navMachines', 'navLabor', 'navCustomers', 'navExpenses', 'navSettings'].forEach(function(id) {
+    if ($(id)) $(id).style.display = st ? 'none' : '';
+  });
+  if ($('navBooking')) {
+    $('navBooking').innerHTML = st ? '<span class="nic">📅</span>आज की बुकिंग' : '<span class="nic">📅</span>बुकिंग';
+  }
+
+  // कुटाई में केवल टीम पेयर वाला बॉक्स और पेयर पारिश्रमिक लाइन टीम से छिपाएँ
+  if ($('kutaiPairBox')) $('kutaiPairBox').style.display = st ? 'none' : '';
+  if ($('kutaiLabRow')) $('kutaiLabRow').style.display = st ? 'none' : '';
+
+  $('rNotice').style.display = st ? 'block' : 'none';
+  $('rNotice').innerText = '🔒 टीम मोड: दर, 1 टीना वजन और छूट लॉक है';
+  $('ownBkCard').style.display = st ? 'none' : 'block';
+
+  $('iTnKg').readOnly = st; $('iRt').readOnly = st;
+  $('iTnKg').classList.toggle('lock', st); $('iRt').classList.toggle('lock', st);
+  if (st) { $('iTnKg').value = D.settings.teenaKg; $('iRt').value = D.settings.ratePerQuintal; }
+  $('lTnKg').innerText = st ? '1 टीना (Kg) 🔒' : '1 टीना (Kg)';
+  $('lRt').innerText = st ? 'दर (₹/Qtl) 🔒' : 'दर (₹/Qtl)';
+
+  if ($('iDisc')) {
+    $('iDisc').readOnly = st;
+    $('iDisc').classList.toggle('lock', st);
+    if (st) $('iDisc').value = '';
+  }
+
+  if ($('bCMode2')) $('bCMode2').style.display = '';
+  if ($('sCust')) {
+    $('sCust').disabled = false;
+    $('sCust').classList.remove('lock');
+  }
+
+  switchTab(st ? 'booking' : 'dashboard');
+  onWChg(1); onWChg(2); recalc(); renderBookings();
+  if (typeof mcInitUI === 'function') mcInitUI();
+}
+
+function openLogin() { $('iLgP').value = ''; setLgTp(role === 'owner' ? 'staff' : 'owner'); show('lgModal'); }
+function setLgTp(t) {
+  lgTp = t;
+  $('bLgO').className = t === 'owner' ? 'tbtn act' : 'tbtn';
+  $('bLgS').className = t === 'staff' ? 'tbtn act' : 'tbtn';
+  $('lLgP').innerText = t === 'owner' ? 'मालिक पासवर्ड (Default: 9999)' : 'टीम पासवर्ड (Default: 1111)';
+}
+function verLg() {
+  var p = $('iLgP').value.trim();
+  if (lgTp === 'owner') {
+    if (p === (D.settings.passOwner || '9999')) { role = 'owner'; store.set("dhan_kutai_user_role", "owner"); hide('lgModal'); applyRole(); toast("✅ मालिक मोड चालू"); }
+    else alertBox("गलत मालिक पासवर्ड!", "❌");
+  } else {
+    if (p === (D.settings.passStaff || '1111')) { role = 'staff'; store.set("dhan_kutai_user_role", "staff"); hide('lgModal'); applyRole(); toast("✅ टीम मोड चालू"); }
+    else alertBox("गलत टीम पासवर्ड!", "❌");
+  }
+}
+
+function navClk(t) {
+  if (role === 'staff' && t !== 'booking' && t !== 'newEntry') {
+    alertBox("आप एडमिन नहीं हैं। केवल बुकिंग और कुटाई इस्तेमाल कर सकते हैं।", "🔒");
+    return;
+  }
+  switchTab(t);
+}
+
+function switchTab(n) {
+  if (role === 'staff') {
+    if (n !== 'booking' && n !== 'newEntry' && !(n === 'machines' && mcActBkId)) {
+      n = 'booking';
+    }
+  }
+  ['dashboard', 'booking', 'newEntry', 'machines', 'labor', 'customers', 'expenses', 'reports', 'settings'].forEach(function(t) {
+    var c = t.charAt(0).toUpperCase() + t.slice(1);
+    if ($('tab' + c)) $('tab' + c).style.display = (t === n) ? 'block' : 'none';
+    if ($('nav' + c)) $('nav' + c).className = (t === n) ? 'ni act' : 'ni';
+  });
+  if (n === 'dashboard') refDash();
+  if (n === 'booking') { updVilFil(); renderBookings(); }
+  if (n === 'machines' && typeof mcInitUI === 'function') mcInitUI();
+  if (n === 'labor') renderWList();
+  if (n === 'customers') { updVilFil(); renderCusts(); }
+  if (n === 'expenses') renderExp();
+  if (n === 'reports') renderRep();
+  if (n === 'settings') updBookQr();
+}
+
+function openPumpTab() { switchTab('expenses'); setExpM('pump'); }
+function chkOwn(el) { if (role === 'staff') { el.blur(); alertBox("आप एडमिन नहीं हैं। इसे एडिट नहीं कर सकते।", "🔒"); } }
+
+function updVilFil() {
+  var s = {};
+  D.customers.forEach(function(c) { if (c.village && c.village !== '-') s[c.village.trim()] = 1; });
+  D.bookings.forEach(function(b) { if (b.custVillage && b.custVillage !== '-') s[b.custVillage.trim()] = 1; });
+  var o = '<option value="">🏡 सभी गाँव</option>' + Object.keys(s).sort().map(function(v) { return '<option value="' + v + '">🏡 ' + v + '</option>'; }).join("");
+  ['fBkVil', 'fCVil'].forEach(function(id) { var el = $(id); if (el) { var v = el.value; el.innerHTML = o; if (v) el.value = v; } });
+}
+
+function trTotQ(id) {
+  var q = 0;
+  D.transactions.forEach(function(t) { if ((+t.tractorId || 1) === id) q += +t.quintal || 0; });
+  return rnd(q);
+}
+
+function chkSrv() {
+  var s = D.settings, lim = +s.serviceLimitQtl || 100, h = "";
+  if (lim <= 0) return;
+  [1, 2].forEach(function(i) {
+    var sn = rnd(trTotQ(i) - (+(i === 1 ? s.t1LastServiceQtl : s.t2LastServiceQtl) || 0));
+    if (sn >= lim) {
+      h += '<div class="srow"><span>🚜 <strong>' + (i === 1 ? s.t1Model : s.t2Model) + '</strong>: ' + sn + ' Qtl चल चुका (सीमा ' + lim + ')</span><button type="button" class="bsm" style="background:#16a34a" onclick="mkSrv(' + i + ')">✓ सर्विस हुई</button></div>';
+    }
+  });
+  $('srvList').innerHTML = h;
+  $('srvBox').style.display = h ? 'block' : 'none';
+}
+
+function mkSrv(i) {
+  confirmBox('क्या ' + (i === 1 ? D.settings.t1Model : D.settings.t2Model) + ' की मोबिल/सर्विसिंग हो गई?', function() {
+    if (i === 1) D.settings.t1LastServiceQtl = trTotQ(1);
+    else D.settings.t2LastServiceQtl = trTotQ(2);
+    saveLoc(); chkSrv(); toast("✅ सर्विसिंग अपडेट!");
+    if (navigator.onLine) syncCloud(true);
+  });
+}
+
+function openTeamModal() { cancelEditTm(); $('tmForm').style.display = role === 'owner' ? 'block' : 'none'; renderTm(); show('tmModal'); }
+function renderTm() {
+  $('tmList').innerHTML = D.teamContacts.map(function(m) {
+    var pc = (m.phone || "").replace(/\D/g, "");
+    return '<div class="txi" style="padding:7px 0"><div><strong>' + m.name + '</strong> ' +
+      (m.role ? '<span style="font-size:9px;background:#e0f2fe;color:#0369a1;padding:1px 5px;border-radius:4px">' + m.role + '</span>' : '') +
+      '<br><span style="font-size:11px;color:#475569">📱 ' + m.phone + '</span></div><div style="display:flex;gap:4px">' +
+      (pc.length >= 10 ? '<a href="tel:' + pc + '" class="ib ic">📞</a><a href="https://api.whatsapp.com/send?phone=91' + pc + '" target="_blank" class="ib iw">💬</a>' : '') +
+      (role === 'owner' ? '<button type="button" class="ib ie" onclick="editTm(\'' + m.id + '\')">✏️</button><button type="button" class="ib id" onclick="delTm(\'' + m.id + '\')">🗑️</button>' : '') +
+      '</div></div>';
+  }).join("");
+}
+function editTm(id) {
+  var m = D.teamContacts.find(function(x) { return x.id === id; }); if (!m) return;
+  edTmId = id; $('tmEBan').style.display = 'flex'; $('tmFTtl').innerText = '✏️ सदस्य बदलें'; $('bSaveTm').innerText = '💾 सेव करें';
+  $('tmN').value = m.name; $('tmP').value = m.phone; $('tmR').value = m.role;
+}
+function cancelEditTm() {
+  edTmId = null; $('tmEBan').style.display = 'none'; $('tmFTtl').innerText = '➕ नया सदस्य जोड़ें'; $('bSaveTm').innerText = '💾 नंबर सेव करें';
+  ['tmN', 'tmP', 'tmR'].forEach(function(k) { $(k).value = ""; });
+}
+function saveTm() {
+  var n = $('tmN').value.trim(), p = $('tmP').value.trim(), r = $('tmR').value.trim() || "टीम";
+  if (!n || !p) { alertBox("नाम और नंबर भरें।", "⚠️"); return; }
+  if (edTmId) { var m = D.teamContacts.find(function(x) { return x.id === edTmId; }); if (m) { m.name = n; m.phone = p; m.role = r; } }
+  else D.teamContacts.push({ id: "TM-" + Date.now(), name: n, phone: p, role: r });
+  cancelEditTm(); saveLoc(); renderTm(); toast("✅ नंबर सेव!");
+  if (navigator.onLine) syncCloud(true);
+}
+function delTm(id) {
+  var m = D.teamContacts.find(function(x) { return x.id === id; }); if (!m) return;
+  confirmBox('"' + m.name + '" का नंबर हटाएँ?', function() {
+    D.teamContacts = D.teamContacts.filter(function(x) { return x.id !== id; });
+    saveLoc(); renderTm(); if (navigator.onLine) syncCloud(true);
+  });
+}
+
+function updTrLbl() {
+  var s = D.settings;
+  $('lTr1').innerText = s.t1Model + " (" + s.t1Veh + ")";
+  $('lTr2').innerText = s.t2Model + " (" + s.t2Veh + ")";
+  if ($('mcLTr1')) $('mcLTr1').innerText = s.t1Model + " (" + s.t1Veh + ")";
+  if ($('mcLTr2')) $('mcLTr2').innerText = s.t2Model + " (" + s.t2Veh + ")";
+  $('eTr').options[0].text = "T-1: " + s.t1Model; $('eTr').options[1].text = "T-2: " + s.t2Model;
+  $('inTr').options[1].text = "T-1: " + s.t1Model; $('inTr').options[2].text = "T-2: " + s.t2Model;
+  $('bkTr').options[0].text = "T-1: " + s.t1Model; $('bkTr').options[1].text = "T-2: " + s.t2Model;
+}
+
+function loadStUI() {
+  var s = D.settings;
+  $('hdrTitle').innerText = s.shopName; $('stShop').value = s.shopName; $('stUpi').value = s.upiId;
+  $('stKg').value = s.teenaKg; $('stRt').value = s.ratePerQuintal;
+  $('iTnKg').value = s.teenaKg; $('iRt').value = s.ratePerQuintal;
+  $('stSrv').value = s.serviceLimitQtl || 100; $('stPump').value = s.defaultPumpName || "पेट्रोल पंप";
+  $('stPO').value = s.passOwner; $('stPS').value = s.passStaff;
+  $('stT1M').value = s.t1Model; $('stT1V').value = s.t1Veh; $('stT2M').value = s.t2Model; $('stT2V').value = s.t2Veh;
+  $('stUrl').value = s.baseWebUrl || "";
+  if ($('pmpDt') && !$('pmpDt').value) $('pmpDt').value = offISO(0);
+  if ($('pmpNm') && !$('pmpNm').value) $('pmpNm').value = s.defaultPumpName || "पेट्रोल पंप";
+}
+
+function saveSettings() {
+  var s = D.settings;
+  s.shopName = $('stShop').value.trim() || "संजय एग्रीकल्चर वर्क्स";
+  s.upiId = $('stUpi').value.trim() || "9876543210@paytm";
+  s.teenaKg = +$('stKg').value || 15;
+  s.ratePerQuintal = +$('stRt').value || 200;
+  s.serviceLimitQtl = +$('stSrv').value || 100;
+  s.defaultPumpName = $('stPump').value.trim() || "पेट्रोल पंप";
+  s.baseWebUrl = $('stUrl').value.trim();
+  s.passOwner = $('stPO').value.trim() || "9999";
+  s.passStaff = $('stPS').value.trim() || "1111";
+  s.t1Model = $('stT1M').value.trim() || "T1"; s.t1Veh = $('stT1V').value.trim() || "";
+  s.t2Model = $('stT2M').value.trim() || "T2"; s.t2Veh = $('stT2V').value.trim() || "";
+  saveLoc(); loadStUI(); updTrLbl(); onKgRt(); refDash(); updBookQr();
+  alertBox("सेटिंग्स सुरक्षित हो गईं।", "✅");
+  if (navigator.onLine) syncCloud(true);
+}
+
+// GitHub Pages पर book.html और Apps Script पर ?mode=book लिंक अपने आप बनाएगा
+function getBookQrUrl() {
+  var raw = ($('stUrl').value || D.settings.baseWebUrl || "").trim();
+  if (!raw) return "";
+  if (raw.indexOf("script.google.com") !== -1) {
+    return raw + (raw.indexOf("?") === -1 ? "?mode=book" : "&mode=book");
+  }
+  if (/book\.html$/i.test(raw)) return raw;
+  if (/index\.html$/i.test(raw)) return raw.replace(/index\.html$/i, "book.html");
+  return raw.replace(/\/+$/, "") + "/book.html";
+}
+
+function updBookQr() {
+  var u = getBookQrUrl();
+  if (u) {
+    $('imgBkQr').src = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" + encodeURIComponent(u);
+    $('lBkQr').innerText = u;
+  } else {
+    $('imgBkQr').removeAttribute("src");
+    $('lBkQr').innerText = "ऊपर अपना GitHub Pages वेब ऐप लिंक डालें ताकि QR कोड बने।";
+  }
+}
+
+function openQrPoster() {
+  var u = getBookQrUrl();
+  if (!u) { alertBox("पहले ऊपर अपना वेब ऐप लिंक डालें।", "⚠️"); return; }
+  $('pstShop').innerText = D.settings.shopName || "संजय एग्रीकल्चर वर्क्स";
+  $('pstQr').src = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + encodeURIComponent(u);
+  var ownerPh = (D.teamContacts[0] && D.teamContacts[0].phone) ? D.teamContacts[0].phone : "";
+  $('pstPhone').innerText = ownerPh ? ("📞 संपर्क: " + ownerPh) : "";
+  show('posterModal');
+}
+
+function printPassbook() {
+  document.body.classList.remove('print-poster');
+  document.body.classList.add('print-pb');
+  window.print();
+  setTimeout(function() { document.body.classList.remove('print-pb'); }, 600);
+}
+
+function printPoster() {
+  document.body.classList.remove('print-pb');
+  document.body.classList.add('print-poster');
+  window.print();
+  setTimeout(function() { document.body.classList.remove('print-poster'); }, 600);
+}
+
+function closeSeason() {
+  if (role !== 'owner') { alertBox("आप एडमिन नहीं हैं।", "🔒"); return; }
+  var sn = $('sClsN').value.trim() || ("Season_" + offISO(0));
+  confirmBox('"' + sn + '" सीज़न क्लोज़ करें? पुराना पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों व पंप का बाकी बकाया अगले सीज़न में आगे बढ़ जाएगा।', function() {
+    var reset = function() {
+      var carry = [D.customers[0] || { id: "CUST-CASH", name: "नकद ग्राहक", phone: "-", village: "सामान्य", paddyQty: "", paddyUnit: "कुंतल", currentBalance: 0, promiseDate: "" }];
+      D.customers.forEach(function(c) {
+        if (c.id !== "CUST-CASH" && +c.currentBalance > 0) {
+          carry.push({ id: c.id, name: c.name, phone: c.phone, village: c.village, paddyQty: "", paddyUnit: c.paddyUnit || "कुंतल", currentBalance: +c.currentBalance, promiseDate: c.promiseDate || "" });
+        }
+      });
+
+      var pmpBal = 0;
+      D.pumpLedger.forEach(function(x) { pmpBal += (+x.credit || 0) - (+x.debit || 0); });
+      pmpBal = rnd(pmpBal);
+
+      D.customers = carry;
+      D.bookings = []; D.bookingRequests = []; D.handledRequestIds = [];
+      D.transactions = []; D.machineWorks = []; D.expenses = []; D.otherIncomes = []; D.customerPayments = [];
+      D.workerLedger = [];
+      D.pumpLedger = pmpBal > 0 ? [{ id: "PMP-OP-" + Date.now(), dateISO: offISO(0), dateDisplay: dispISO(offISO(0)).s, timestamp: Date.now(), pumpName: D.settings.defaultPumpName || "पेट्रोल पंप", type: "buy", litre: 0, ratePerLitre: 0, credit: pmpBal, debit: 0, payMode: "उधार", note: "पिछले सीज़न का बाकी" }] : [];
+      D.workers.forEach(function(w) { w.totalQuintal = 0; w.totalEarned = 0; w.totalPaid = 0; });
+      D.settings.t1LastServiceQtl = 0; D.settings.t2LastServiceQtl = 0;
+
+      saveLoc(); $('sClsN').value = "";
+      updCustDD(); updVilFil(); renderWList(); renderBookings(); renderExp();
+      if (typeof mcInitUI === 'function') mcInitUI();
+      refDash();
+      alertBox("सीज़न सुरक्षित होकर नया सीज़न शुरू हो गया!", "📦");
+      if (navigator.onLine) syncCloud(true);
+    };
+
+    if (navigator.onLine && typeof google !== "undefined" && google.script && google.script.run) {
+      toast("📦 Drive बैकअप बन रहा है...");
+      google.script.run.withSuccessHandler(reset).withFailureHandler(reset).archiveSeasonData(sn, D);
+    } else reset();
+  });
+}
