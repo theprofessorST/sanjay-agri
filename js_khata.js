@@ -1,0 +1,448 @@
+/* =========================================================
+ * js_khata.js — टीम/ड्राइवर, ग्राहक खाता, वादा तारीख व एकीकृत पासबुक
+ * ========================================================= */
+
+// --- टीम / ड्राइवर मॉड्यूल ---
+function onWTp() {
+  var t = $('wTp').value;
+  $('bxWQt').style.display = (t !== 'fixed') ? 'block' : 'none';
+  $('bxWFx').style.display = (t !== 'quintal') ? 'grid' : 'none';
+}
+
+function wOpts(emp) {
+  return '<option value="">' + emp + '</option>' + D.workers.map(function(w) {
+    var tg = w.payType === 'both'
+      ? ' [ड्राइवर+टीम ₹' + w.rate + '/Qtl]'
+      : (w.payType === 'fixed' ? ' [फिक्स ₹' + w.fixedRate + '/' + w.fixedPeriod + ']' : ' [₹' + w.rate + '/Qtl]');
+    return '<option value="' + w.id + '">' + w.name + tg + '</option>';
+  }).join("");
+}
+
+function updWDD() {
+  var s1 = $('sW1'), s2 = $('sW2'), p1 = s1.value, p2 = s2.value;
+  s1.innerHTML = wOpts("-- कोई नहीं --");
+  s2.innerHTML = wOpts("-- कोई नहीं (अकेला) --");
+  if (p1 && D.workers.some(function(w) { return w.id === p1; })) s1.value = p1;
+  else if (D.workers[0]) s1.value = D.workers[0].id;
+  if (p2 && D.workers.some(function(w) { return w.id === p2; }) && p2 !== s1.value) s2.value = p2;
+  else if (D.workers[1]) s2.value = D.workers[1].id;
+
+  var mcDrv = $('mcDrv');
+  if (mcDrv) {
+    var pd = mcDrv.value;
+    mcDrv.innerHTML = '<option value="">-- ड्राइवर चुनें --</option>' + D.workers.map(function(w) {
+      return '<option value="' + w.id + '">' + w.name + '</option>';
+    }).join("");
+    if (pd && D.workers.some(function(w) { return w.id === pd; })) mcDrv.value = pd;
+    else if (D.workers[0]) mcDrv.value = D.workers[0].id;
+  }
+}
+
+function onWChg(sl) {
+  if ($('sW1').value && $('sW2').value && $('sW1').value === $('sW2').value) {
+    toast("⚠️ एक ही सदस्य दोनों बॉक्स में नहीं हो सकता");
+    $('sW' + sl).value = "";
+  }
+  var w = D.workers.find(function(x) { return x.id === $('sW' + sl).value; });
+  var ri = $('iWR' + sl), lb = $('lWR' + sl);
+  if (!w) {
+    ri.value = ""; ri.placeholder = "0"; ri.readOnly = true; ri.classList.add('lock');
+    lb.innerText = 'दर ' + sl + ' (₹)';
+  } else if (w.payType === 'fixed') {
+    ri.value = ""; ri.placeholder = "फिक्स"; ri.readOnly = true; ri.classList.add('lock');
+    lb.innerText = 'फिक्स ड्राइवर 🔒';
+  } else {
+    ri.value = w.rate || 0;
+    var lk = role === 'staff';
+    ri.readOnly = lk; ri.classList.toggle('lock', lk);
+    lb.innerText = 'दर ' + sl + ' (₹/Qtl) ' + (lk ? '🔒' : '✏️');
+  }
+  recalc();
+}
+
+function saveWorker() {
+  var n = $('wN').value.trim(), ph = $('wP').value.trim() || "-", tp = $('wTp').value;
+  var qr = tp !== 'fixed' ? (+$('wRt').value || 0) : 0;
+  var fr = tp !== 'quintal' ? (+$('wFRt').value || 0) : 0;
+  var fp = $('wFPr').value;
+
+  if (!n) { alertBox("नाम भरें।", "⚠️"); return; }
+  if (tp !== 'fixed' && qr <= 0) { alertBox("प्रति क्विंटल दर भरें।", "⚠️"); return; }
+  if (tp !== 'quintal' && fr <= 0) { alertBox("फिक्स राशि भरें।", "⚠️"); return; }
+
+  if (edWId) {
+    var w = D.workers.find(function(x) { return x.id === edWId; });
+    if (w) { w.name = n; w.phone = ph; w.payType = tp; w.rate = qr; w.fixedRate = fr; w.fixedPeriod = fp; }
+    cancelEditW(); toast("✅ टीम सदस्य अपडेट!");
+  } else {
+    D.workers.push({ id: "W-" + Date.now(), name: n, phone: ph, payType: tp, rate: qr, fixedRate: fr, fixedPeriod: fp, totalQuintal: 0, totalEarned: 0, totalPaid: 0 });
+    cancelEditW(); toast("✅ नया सदस्य जुड़ा!");
+  }
+  saveLoc(); updWDD(); onWChg(1); onWChg(2); renderWList(); refDash();
+  if (navigator.onLine) syncCloud(true);
+}
+
+function editW(id) {
+  var w = D.workers.find(function(x) { return x.id === id; }); if (!w) return;
+  edWId = id; $('wEBan').style.display = 'flex'; $('wTitle').innerText = '✏️ टीम सदस्य एडिट'; $('bSaveW').innerText = '💾 सेव करें';
+  $('wN').value = w.name; $('wP').value = w.phone !== '-' ? w.phone : '';
+  $('wTp').value = w.payType || 'quintal'; onWTp();
+  $('wRt').value = w.rate || ''; $('wFRt').value = w.fixedRate || ''; $('wFPr').value = w.fixedPeriod || 'दिन';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function cancelEditW() {
+  edWId = null; $('wEBan').style.display = 'none';
+  $('wTitle').innerText = '👷 नया टीम सदस्य / ड्राइवर जोड़ें'; $('bSaveW').innerText = '➕ टीम सदस्य सुरक्षित करें';
+  ['wN', 'wP', 'wRt', 'wFRt'].forEach(function(k) { $(k).value = ""; });
+  $('wTp').value = 'quintal'; onWTp();
+}
+
+function delW(id) {
+  var w = D.workers.find(function(x) { return x.id === id; }); if (!w) return;
+  confirmBox('"' + w.name + '" को हटाएँ?', function() {
+    D.workers = D.workers.filter(function(x) { return x.id !== id; });
+    saveLoc(); updWDD(); onWChg(1); onWChg(2); renderWList(); refDash();
+    if (navigator.onLine) syncCloud(true);
+  });
+}
+
+function openWAct(id, tp) {
+  var w = D.workers.find(function(x) { return x.id === id; }); if (!w) return;
+  wAct = { id: id, tp: tp };
+  var bal = rnd(w.totalEarned - w.totalPaid);
+  $('waDt').value = offISO(0);
+  if (tp === 'fix') {
+    $('waTtl').innerText = "➕ फिक्स सैलरी / हाजिरी जोड़ें";
+    $('waSub').innerText = w.name + " (₹" + w.fixedRate + "/" + w.fixedPeriod + ")";
+    $('waAmt').value = w.fixedRate || 0; $('waNt').value = "फिक्स (" + w.fixedPeriod + ")";
+    $('waMdBox').style.display = 'none'; $('waBtn').style.background = '#7c3aed';
+  } else {
+    $('waTtl').innerText = "💰 टीम भुगतान करें";
+    $('waSub').innerText = w.name + " — बाकी: ₹" + bal;
+    $('waAmt').value = bal > 0 ? bal : ""; $('waMd').value = "नकद"; $('waNt').value = "भुगतान";
+    $('waMdBox').style.display = 'block'; $('waBtn').style.background = '#0284c7';
+  }
+  show('waModal');
+}
+
+function cfmWAct() {
+  var w = D.workers.find(function(x) { return x.id === wAct.id; });
+  var iso = $('waDt').value || offISO(0), amt = +$('waAmt').value, nt = $('waNt').value.trim(), pm = $('waMd').value || "नकद";
+  if (!w || amt <= 0) { alertBox("सही राशि भरें।", "⚠️"); return; }
+  var ds = dispISO(iso).s;
+  if (wAct.tp === 'fix') {
+    D.workerLedger.push({ id: "WL-" + Date.now(), dateISO: iso, dateDisplay: ds, workerId: w.id, workerName: w.name, type: "fixed", quintal: 0, rate: amt, credit: amt, debit: 0, note: nt || "फिक्स" });
+    toast("✅ ₹" + amt + " फिक्स जुड़ा");
+  } else {
+    D.workerLedger.push({ id: "WL-" + Date.now(), dateISO: iso, dateDisplay: ds, workerId: w.id, workerName: w.name, type: "payment", quintal: 0, rate: 0, credit: 0, debit: amt, note: nt || pm });
+    D.expenses.unshift({ id: "EXP-" + Date.now(), dateISO: iso, date: ds, timestamp: Date.now(), tractorId: 0, tractorName: "टीम", cat: "टीम भुगतान", payMode: pm, amt: amt, litre: 0, note: w.name + " (" + (nt || "भुगतान") + ")" });
+    toast("✅ ₹" + amt + " भुगतान दर्ज");
+  }
+  normW(); saveLoc(); hide('waModal'); renderWList(); renderExp(); refDash();
+  if (navigator.onLine) syncCloud(true);
+}
+
+function renderWList() {
+  $('wList').innerHTML = !D.workers.length
+    ? '<div style="text-align:center;color:#94a3b8;font-size:12px">कोई टीम सदस्य नहीं</div>'
+    : D.workers.map(function(w) {
+      var bal = rnd(w.totalEarned - w.totalPaid), fx = w.payType !== 'quintal', pc = (w.phone || "").replace(/\D/g, "");
+      var tg = w.payType === 'both'
+        ? '<span class="tag tbb">ड्राइवर ₹' + w.fixedRate + '/' + w.fixedPeriod + ' + ₹' + w.rate + '/Qtl</span>'
+        : (w.payType === 'fixed' ? '<span class="tag tbf">फिक्स ₹' + w.fixedRate + '/' + w.fixedPeriod + '</span>' : '<span class="tag tbq">₹' + w.rate + '/Qtl</span>');
+      return '<div class="wcard"><div class="fl" style="align-items:flex-start;flex-wrap:wrap"><div><strong style="font-size:14px">' + w.name + '</strong>' +
+        '<div style="font-size:10.5px;color:#64748b">📱 ' + w.phone + ' | <strong>' + w.totalQuintal.toFixed(2) + ' Qtl</strong></div></div>' + tg + '</div>' +
+        '<div class="wst"><div><div style="font-size:9.5px;color:#64748b">कुल बनी</div><strong style="color:#1e40af">₹' + w.totalEarned + '</strong></div>' +
+        '<div><div style="font-size:9.5px;color:#64748b">दिया गया</div><strong style="color:#16a34a">₹' + w.totalPaid + '</strong></div>' +
+        '<div><div style="font-size:9.5px;color:#64748b">बाकी</div><strong style="color:' + (bal > 0 ? '#dc2626' : '#16a34a') + '">₹' + bal + '</strong></div></div>' +
+        '<div class="fl" style="flex-wrap:wrap"><div style="display:flex;gap:4px">' +
+        '<button type="button" class="bsm" style="background:#0f172a" onclick="openWPB(\'' + w.id + '\')">📋 पासबुक</button>' +
+        (fx ? '<button type="button" class="bsm" style="background:#7c3aed" onclick="openWAct(\'' + w.id + '\',\'fix\')">+ फिक्स</button>' : '') +
+        '<button type="button" class="bsm" style="background:#0284c7" onclick="openWAct(\'' + w.id + '\',\'pay\')">₹ भुगतान</button></div>' +
+        '<div style="display:flex;gap:4px"><button type="button" class="ib ie" onclick="editW(\'' + w.id + '\')">✏️</button>' +
+        '<button type="button" class="ib id" onclick="delW(\'' + w.id + '\')">🗑️</button>' +
+        (pc.length >= 10 ? '<a href="tel:' + pc + '" class="ib ic">📞</a>' : '') + '</div></div></div>';
+    }).join("");
+}
+
+// --- ग्राहक खाता व वसूली की वादा तारीख ---
+function openDueCustomers() { setCFil('due'); switchTab('customers'); }
+function setCFil(m) {
+  cFil = m;
+  $('bCFAll').className = m === 'all' ? 'tbtn act' : 'tbtn';
+  $('bCFDue').className = m === 'due' ? 'tbtn act' : 'tbtn';
+  renderCusts();
+}
+
+function updCustDD() {
+  var h = D.customers.map(function(c) {
+    var pt = pTxt(c.paddyQty, c.paddyUnit);
+    return '<option value="' + c.id + '">' + c.name + (c.village !== '-' ? ' (' + c.village + ')' : '') + (pt ? ' — ' + pt : '') + '</option>';
+  }).join("");
+  $('sCust').innerHTML = h;
+  $('sBkCust').innerHTML = h;
+  if ($('mcCust')) {
+    var prevM = $('mcCust').value;
+    $('mcCust').innerHTML = D.customers.map(function(c) {
+      return '<option value="' + c.id + '">' + c.name + (c.village !== '-' ? ' (' + c.village + ')' : '') + '</option>';
+    }).join("");
+    if (prevM && D.customers.some(function(c) { return c.id === prevM; })) $('mcCust').value = prevM;
+  }
+}
+
+function editC(id) {
+  var c = D.customers.find(function(x) { return x.id === id; }); if (!c) return;
+  edCId = id; $('cEBan').style.display = 'flex'; $('cTitle').innerText = '✏️ ग्राहक एडिट'; $('bSaveC').innerText = '💾 सेव करें';
+  $('cN').value = c.name; $('cP').value = c.phone !== '-' ? c.phone : ''; $('cV').value = c.village !== '-' ? c.village : '';
+  $('cQ').value = c.paddyQty || ''; $('cU').value = c.paddyUnit || 'कुंतल';
+  $('cD').value = c.currentBalance || 0; $('cProm').value = c.promiseDate || '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function cancelEditC() {
+  edCId = null; $('cEBan').style.display = 'none';
+  $('cTitle').innerText = '➕ नया ग्राहक जोड़ें'; $('bSaveC').innerText = 'ग्राहक सेव करें';
+  ['cN', 'cP', 'cV', 'cQ', 'cD', 'cProm'].forEach(function(k) { $(k).value = ""; });
+}
+
+function delC(id) {
+  if (id === "CUST-CASH") { toast("नकद ग्राहक नहीं हट सकता"); return; }
+  var c = D.customers.find(function(x) { return x.id === id; }); if (!c) return;
+  confirmBox('"' + c.name + '" को हटाएँ?', function() {
+    D.customers = D.customers.filter(function(x) { return x.id !== id; });
+    saveLoc(); updCustDD(); updVilFil(); renderCusts(); refDash();
+    if (navigator.onLine) syncCloud(true);
+  });
+}
+
+function saveCustomer() {
+  var n = $('cN').value.trim(), ph = $('cP').value.trim() || "-", v = $('cV').value.trim() || "-";
+  var q = $('cQ').value.trim(), u = $('cU').value, d = +$('cD').value || 0, pr = $('cProm').value || "";
+  if (!n) { alertBox("ग्राहक का नाम भरें।", "⚠️"); return; }
+
+  if (edCId) {
+    var c = D.customers.find(function(x) { return x.id === edCId; });
+    if (c) { c.name = n; c.phone = ph; c.village = v; c.paddyQty = q; c.paddyUnit = u; c.currentBalance = d; c.promiseDate = d > 0 ? pr : ""; }
+    D.bookings.forEach(function(b) { if (b.custId === edCId) { b.custName = n; b.custPhone = ph; b.custVillage = v; if (q) { b.paddyQty = q; b.paddyUnit = u; } } });
+    cancelEditC(); toast("✅ ग्राहक अपडेट!");
+  } else {
+    D.customers.push({ id: "CUST-" + Date.now(), name: n, phone: ph, village: v, paddyQty: q, paddyUnit: u, currentBalance: d, promiseDate: d > 0 ? pr : "" });
+    cancelEditC(); toast("✅ नया ग्राहक जुड़ा!");
+  }
+  saveLoc(); updCustDD(); updVilFil(); renderCusts(); renderBookings(); refDash();
+  if (navigator.onLine) syncCloud(true);
+}
+
+function openPromModal(id) {
+  var c = D.customers.find(function(x) { return x.id === id; }); if (!c) return;
+  promCId = id;
+  $('promSub').innerText = c.name + " — बकाया: ₹" + c.currentBalance;
+  $('promDt').value = c.promiseDate || offISO(1);
+  show('promModal');
+}
+
+function savePromDate() {
+  var c = D.customers.find(function(x) { return x.id === promCId; }); if (!c) return;
+  c.promiseDate = $('promDt').value || "";
+  saveLoc(); hide('promModal'); renderCusts(); refDash();
+  toast(c.promiseDate ? "🔔 वादा तारीख सेव हो गई!" : "वादा तारीख हटा दी गई");
+  if (navigator.onLine) syncCloud(true);
+}
+
+function openCPay(id) {
+  var c = D.customers.find(function(x) { return x.id === id; }); if (!c) return;
+  cpCId = id;
+  $('cpSub').innerText = c.name + " — बकाया: ₹" + c.currentBalance;
+  $('cpDt').value = offISO(0);
+  $('cpCs').value = +c.currentBalance > 0 ? c.currentBalance : "";
+  $('cpUp').value = ""; $('cpNt').value = "";
+  show('cpModal');
+}
+
+function cfmCPay() {
+  var c = D.customers.find(function(x) { return x.id === cpCId; });
+  var iso = $('cpDt').value || offISO(0), pc = +$('cpCs').value || 0, pu = +$('cpUp').value || 0, amt = rnd(pc + pu), nt = $('cpNt').value.trim();
+  if (!c || amt <= 0) { alertBox("नकद या UPI में राशि भरें।", "⚠️"); return; }
+
+  var md = (pc > 0 && pu > 0) ? "नकद+UPI" : (pu > 0 ? "UPI" : "नकद");
+  var ob = +c.currentBalance || 0, nb = rnd(ob - amt), ds = dispISO(iso).s;
+  c.currentBalance = nb;
+  if (nb <= 0) c.promiseDate = "";
+
+  D.customerPayments.unshift({ id: "CP-" + Date.now(), dateISO: iso, dateDisplay: ds, timestamp: Date.now(), custId: c.id, custName: c.name, paidCash: pc, paidUpi: pu, amount: amt, mode: md, note: nt });
+  saveLoc(); hide('cpModal'); renderCusts(); refDash();
+  if (navigator.onLine) syncCloud(true);
+
+  $('bmH').innerText = "बकाया जमा रसीद तैयार!";
+  $('bmS').innerText = D.settings.shopName;
+  $('bmTxt').innerHTML = "<strong>👤 ग्राहक:</strong> " + c.name + "<br><strong>📅 तारीख:</strong> " + ds +
+    "<br><strong>पुराना बकाया:</strong> ₹" + ob + "<br><strong>जमा:</strong> <strong style='color:#16a34a'>₹" + amt + " (" + md + ")</strong>" +
+    "<br><strong>नया बकाया:</strong> <strong style='color:" + (nb > 0 ? "#dc2626" : "#16a34a") + "'>₹" + nb + "</strong>";
+
+  var wm = "🌾 *" + D.settings.shopName + "* 🌾\n💰 *बकाया रसीद*\n👤 " + c.name + "\n📅 " + ds +
+    "\nपुराना बकाया: ₹" + ob + "\n✅ *जमा: ₹" + amt + " (" + md + ")*\n📌 *शेष बकाया: ₹" + nb + "*\nधन्यवाद! 🙏";
+  var ph = (c.phone || "").replace(/\D/g, "");
+  $('bmWa').href = (ph.length >= 10 ? "https://api.whatsapp.com/send?phone=91" + ph + "&text=" : "https://api.whatsapp.com/send?text=") + encodeURIComponent(wm);
+  if (ph.length >= 10) { $('bmCl').href = "tel:" + ph; $('bmCl').style.display = "flex"; } else $('bmCl').style.display = "none";
+  show('billModal');
+}
+
+function renderCusts() {
+  var q = ($('cSrch').value || "").trim().toLowerCase(), vil = $('fCVil').value || "";
+  var l = D.customers.filter(function(c) {
+    if (cFil === 'due' && !(+c.currentBalance > 0)) return false;
+    if (vil && c.village !== vil) return false;
+    if (q && ((c.name + " " + c.village + " " + c.phone).toLowerCase().indexOf(q) === -1)) return false;
+    return true;
+  });
+
+  $('cList').innerHTML = !l.length
+    ? '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:10px">कोई ग्राहक नहीं मिला</div>'
+    : l.map(function(c) {
+      var ph = (c.phone || "").replace(/\D/g, ""), hp = ph.length >= 10, pt = pTxt(c.paddyQty, c.paddyUnit);
+      var promTxt = (c.promiseDate && +c.currentBalance > 0) ? dispISO(c.promiseDate).s : "";
+      var wa = hp ? "https://api.whatsapp.com/send?phone=91" + ph + "&text=" + encodeURIComponent("🌾 *" + D.settings.shopName + "*\nनमस्ते " + c.name + " जी, आपका कुल बकाया ₹" + c.currentBalance + " है। धन्यवाद! 🙏") : "#";
+      return '<div class="txi" style="flex-direction:column;align-items:stretch;gap:6px"><div class="fl" style="align-items:flex-start">' +
+        '<div><strong>' + c.name + '</strong>' + (c.village !== '-' ? ' <span style="font-size:10px;background:#e2e8f0;padding:1px 5px;border-radius:4px">' + c.village + '</span>' : '') +
+        '<br><span style="font-size:10.5px;color:#64748b">📱 ' + c.phone + '</span>' +
+        (pt ? '<br><span class="pbdg">🌾 ' + pt + '</span>' : '') +
+        (promTxt ? ' <span class="prom-bdg">🔔 वादा: ' + promTxt + '</span>' : '') + '</div>' +
+        '<div style="text-align:right;font-weight:900;font-size:14px;color:' + (c.currentBalance > 0 ? '#dc2626' : '#16a34a') + '">₹' + c.currentBalance + '</div></div>' +
+        '<div class="fl"><div style="display:flex;gap:4px">' +
+        '<button type="button" class="bsm" style="background:#0f172a" onclick="openCPB(\'' + c.id + '\')">📋 पासबुक</button>' +
+        '<button type="button" class="bsm" style="background:#16a34a" onclick="openCPay(\'' + c.id + '\')">₹ जमा</button></div>' +
+        '<div style="display:flex;gap:4px">' +
+        (+c.currentBalance > 0 ? '<button type="button" class="ib ip" onclick="openPromModal(\'' + c.id + '\')" title="वादा तारीख">🔔</button>' : '') +
+        '<button type="button" class="ib ie" onclick="editC(\'' + c.id + '\')">✏️</button>' +
+        (c.id !== 'CUST-CASH' ? '<button type="button" class="ib id" onclick="delC(\'' + c.id + '\')">🗑️</button>' : '') +
+        (hp ? '<a href="tel:' + ph + '" class="ib ic">📞</a><a href="' + wa + '" target="_blank" class="ib iw">💬</a>' : '') +
+        '</div></div></div>';
+    }).join("");
+}
+
+// --- प्रिंटेबल पासबुक (टीम व एकीकृत ग्राहक पासबुक) और बकाया वसूली शीट ---
+function openWPB(id) {
+  var w = D.workers.find(function(x) { return x.id === id; }); if (!w) return;
+  $('pbHdr').style.display = 'block'; $('pbGrid').style.display = 'grid';
+  $('pbShop').innerText = D.settings.shopName; $('pbSub').innerText = "टीम / ड्राइवर डेट-वाइस पासबुक";
+  $('pbDt').innerText = "दिनांक: " + dispISO(offISO(0)).s;
+  $('pbNm').innerText = w.name; $('pbPh').innerText = "📱 " + w.phone; $('pbSign').innerText = "हस्ताक्षर (टीम)";
+  $('pbInf').innerText = w.payType === 'both'
+    ? "ड्राइवर+टीम (फिक्स ₹" + w.fixedRate + "/" + w.fixedPeriod + " + ₹" + w.rate + "/Qtl)"
+    : (w.payType === 'fixed' ? "फिक्स ड्राइवर (₹" + w.fixedRate + "/" + w.fixedPeriod + ")" : "प्रति क्विंटल (₹" + w.rate + "/Qtl)");
+  $('pbL1').innerText = "कुल बनी (+)"; $('pbL2').innerText = "भुगतान (-)";
+  $('pbTh').innerHTML = '<th>तारीख</th><th>विवरण</th><th style="text-align:right">बनी (+)</th><th style="text-align:right">दिया (-)</th><th style="text-align:right">शेष</th>';
+
+  var es = D.workerLedger.filter(function(l) { return l.workerId === id; }).sort(function(a, b) { return (a.dateISO || "").localeCompare(b.dateISO || ""); });
+  var rb = 0, s1 = 0, s2 = 0, sq = 0;
+  $('pbTb').innerHTML = !es.length
+    ? '<tr><td colspan="5" style="text-align:center;padding:10px">कोई एंट्री नहीं</td></tr>'
+    : es.map(function(e) {
+      var cr = +e.credit || 0, dr = +e.debit || 0; s1 += cr; s2 += dr; sq += +e.quintal || 0; rb = rnd(rb + cr - dr);
+      var tp = e.type === 'payment' ? '💸 भुगतान' : (e.type === 'fixed' ? '🚜 फिक्स/मशीन' : '🌾 कुटाई');
+      return '<tr><td style="white-space:nowrap;font-weight:700">' + (e.dateDisplay || e.dateISO) + '</td><td><strong>' + tp + '</strong>' +
+        (e.quintal > 0 ? ' (' + (+e.quintal).toFixed(2) + ' Qtl @ ₹' + e.rate + ')' : '') +
+        (e.note ? '<br><span style="font-size:9.5px;color:#64748b">' + e.note + '</span>' : '') + '</td>' +
+        '<td style="text-align:right;color:#1e40af;font-weight:800">' + (cr > 0 ? '+₹' + cr : '-') + '</td>' +
+        '<td style="text-align:right;color:#15803d;font-weight:800">' + (dr > 0 ? '-₹' + dr : '-') + '</td>' +
+        '<td style="text-align:right;font-weight:900;color:' + (rb > 0 ? '#dc2626' : '#16a34a') + '">₹' + rb + '</td></tr>';
+    }).join("");
+
+  $('pbS1').innerText = "₹" + rnd(s1); $('pbS2').innerText = "₹" + rnd(s2); $('pbSB').innerText = "₹" + rnd(s1 - s2);
+  var pc = (w.phone || "").replace(/\D/g, "");
+  var wt = "📒 *" + D.settings.shopName + " — टीम पासबुक*\n👷 " + w.name + "\n🌾 काम: " + sq.toFixed(2) + " Qtl\n💰 बनी: ₹" + rnd(s1) + "\n✅ भुगतान: ₹" + rnd(s2) + "\n📌 *बाकी: ₹" + rnd(s1 - s2) + "*";
+  $('pbWa').href = (pc.length >= 10 ? "https://api.whatsapp.com/send?phone=91" + pc + "&text=" : "https://api.whatsapp.com/send?text=") + encodeURIComponent(wt);
+  show('pbModal');
+}
+
+function openCPB(id) {
+  var c = D.customers.find(function(x) { return x.id === id; }); if (!c) return;
+  $('pbHdr').style.display = 'block'; $('pbGrid').style.display = 'grid';
+  $('pbShop').innerText = D.settings.shopName; $('pbSub').innerText = "ग्राहक डेट-वाइस खाता पासबुक (कुटाई + कृषि मशीन)";
+  $('pbDt').innerText = "दिनांक: " + dispISO(offISO(0)).s;
+  $('pbNm').innerText = c.name + (c.village !== '-' ? ' (' + c.village + ')' : '');
+  $('pbPh').innerText = "📱 " + c.phone; $('pbSign').innerText = "हस्ताक्षर (ग्राहक)";
+  $('pbInf').innerText = "वर्तमान बकाया: ₹" + c.currentBalance + (pTxt(c.paddyQty, c.paddyUnit) ? " | 🌾 " + pTxt(c.paddyQty, c.paddyUnit) : "");
+  $('pbL1').innerText = "कुल शुल्क (+)"; $('pbL2').innerText = "कुल जमा (-)";
+  $('pbTh').innerHTML = '<th>तारीख</th><th>विवरण</th><th style="text-align:right">शुल्क (+)</th><th style="text-align:right">जमा (-)</th><th style="text-align:right">शेष</th>';
+
+  var rs = [];
+  D.transactions.forEach(function(t) {
+    if (t.custId === id || (!t.custId && t.custName === c.name)) {
+      var discTag = (+t.discount > 0) ? (" [छूट ₹" + t.discount + "]") : "";
+      rs.push({
+        iso: recISO(t), d: t.date,
+        ds: "<strong>🌾 कुटाई</strong> (" + t.teena + " टीना / " + (+t.quintal).toFixed(2) + " Qtl @ ₹" + t.rate + ")" + discTag + (t.note ? "<br><span style='font-size:9.5px;color:#64748b'>" + t.note + "</span>" : ""),
+        ch: +t.charge || 0, pd: +t.paid || 0, ts: t.timestamp || 0
+      });
+    }
+  });
+  (D.machineWorks || []).forEach(function(m) {
+    if (m.custId === id || (!m.custId && m.custName === c.name)) {
+      var dTag = (+m.discount > 0) ? (" [छूट ₹" + m.discount + "]") : "";
+      rs.push({
+        iso: recISO(m), d: m.date,
+        ds: "<strong>🚜 " + m.summary + "</strong>" + dTag + (m.note ? "<br><span style='font-size:9.5px;color:#64748b'>" + m.note + "</span>" : ""),
+        ch: +m.charge || 0, pd: +m.paid || 0, ts: m.timestamp || 0
+      });
+    }
+  });
+  D.customerPayments.forEach(function(p) {
+    if (p.custId === id) {
+      rs.push({
+        iso: p.dateISO, d: p.dateDisplay,
+        ds: "<strong>💰 बकाया जमा</strong> (" + p.mode + ")" + (p.note ? "<br><span style='font-size:9.5px;color:#64748b'>" + p.note + "</span>" : ""),
+        ch: 0, pd: +p.amount || 0, ts: p.timestamp || 0
+      });
+    }
+  });
+  rs.sort(function(a, b) { return a.iso.localeCompare(b.iso) || (a.ts - b.ts); });
+
+  var rb = 0, sc = 0, sp = 0;
+  $('pbTb').innerHTML = !rs.length
+    ? '<tr><td colspan="5" style="text-align:center;padding:10px">कोई लेनदेन नहीं</td></tr>'
+    : rs.map(function(r) {
+      sc += r.ch; sp += r.pd; rb = rnd(rb + r.ch - r.pd);
+      return '<tr><td style="white-space:nowrap;font-weight:700">' + r.d + '</td><td>' + r.ds + '</td>' +
+        '<td style="text-align:right;color:#1e40af;font-weight:800">' + (r.ch > 0 ? '+₹' + r.ch : '-') + '</td>' +
+        '<td style="text-align:right;color:#15803d;font-weight:800">' + (r.pd > 0 ? '-₹' + r.pd : '-') + '</td>' +
+        '<td style="text-align:right;font-weight:900;color:' + (rb > 0 ? '#dc2626' : '#16a34a') + '">₹' + rb + '</td></tr>';
+    }).join("");
+
+  $('pbS1').innerText = "₹" + rnd(sc); $('pbS2').innerText = "₹" + rnd(sp); $('pbSB').innerText = "₹" + c.currentBalance;
+  var pc = (c.phone || "").replace(/\D/g, "");
+  var wt = "📒 *" + D.settings.shopName + " — ग्राहक पासबुक*\n👤 " + c.name + "\n💰 कुल शुल्क: ₹" + rnd(sc) + "\n✅ कुल जमा: ₹" + rnd(sp) + "\n📌 *वर्तमान बकाया: ₹" + c.currentBalance + "*";
+  $('pbWa').href = (pc.length >= 10 ? "https://api.whatsapp.com/send?phone=91" + pc + "&text=" : "https://api.whatsapp.com/send?text=") + encodeURIComponent(wt);
+  show('pbModal');
+}
+
+function openDuesSheet() {
+  var vil = $('fCVil').value || "";
+  var dc = D.customers.filter(function(c) { return (+c.currentBalance > 0) && (!vil || c.village === vil); })
+    .sort(function(a, b) { return (a.village || "").localeCompare(b.village || "") || (b.currentBalance - a.currentBalance); });
+
+  $('pbHdr').style.display = 'none'; $('pbGrid').style.display = 'none';
+  $('pbShop').innerText = D.settings.shopName;
+  $('pbSub').innerText = "बकाया वसूली सूची" + (vil ? " — " + vil : " (सभी गाँव)");
+  $('pbDt').innerText = "दिनांक: " + dispISO(offISO(0)).s;
+  $('pbSign').innerText = "वसूलीकर्ता हस्ताक्षर";
+  $('pbTh').innerHTML = '<th>क्र.</th><th>ग्राहक / गाँव</th><th>मोबाइल</th><th style="text-align:right">बकाया (₹)</th><th>वादा / जमा</th>';
+
+  var tot = 0;
+  $('pbTb').innerHTML = !dc.length
+    ? '<tr><td colspan="5" style="text-align:center;padding:10px">कोई बकाया नहीं</td></tr>'
+    : dc.map(function(c, i) {
+      tot += +c.currentBalance;
+      var pr = c.promiseDate ? dispISO(c.promiseDate).s : "";
+      return '<tr><td>' + (i + 1) + '</td><td><strong>' + c.name + '</strong><br><span style="font-size:9.5px;color:#64748b">' + c.village + '</span></td>' +
+        '<td style="white-space:nowrap">' + c.phone + '</td><td style="text-align:right;font-weight:900;color:#dc2626">₹' + c.currentBalance + '</td>' +
+        '<td style="font-size:9.5px;color:#c2410c">' + pr + '</td></tr>';
+    }).join("") + '<tr style="background:#fef2f2;font-weight:900"><td colspan="3" style="text-align:right">कुल बकाया:</td><td style="text-align:right;color:#dc2626">₹' + rnd(tot) + '</td><td></td></tr>';
+
+  var wl = ["📋 *" + D.settings.shopName + " — बकाया सूची*" + (vil ? " (" + vil + ")" : "")];
+  dc.forEach(function(c, i) { wl.push((i + 1) + ". " + c.name + " (" + c.village + ") — *₹" + c.currentBalance + "*"); });
+  wl.push("------------\n*कुल बकाया: ₹" + rnd(tot) + "*");
+  $('pbWa').href = "https://api.whatsapp.com/send?text=" + encodeURIComponent(wl.join("\n"));
+  show('pbModal');
+}
