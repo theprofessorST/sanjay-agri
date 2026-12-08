@@ -1,5 +1,5 @@
 /* =========================================================
- * js_khata.js — टीम/ड्राइवर, दैनिक हाजिरी, ग्राहक GPS व पासबुक से पेमेंट डिलीट
+ * js_khata.js — टीम/ड्राइवर, दैनिक हाजिरी, ग्राहक GPS, पासबुक डिलीट व उधार उम्र (30+/60+/90+ दिन)
  * ========================================================= */
 
 // --- टीम / ड्राइवर मॉड्यूल ---
@@ -137,7 +137,6 @@ function cfmWAct() {
   var iso = $('waDt').value || offISO(0), amt = +$('waAmt').value, nt = $('waNt').value.trim(), pm = $('waMd').value || "नकद";
   if (!w || amt <= 0) { alertBox("सही राशि भरें।", "⚠️"); return; }
 
-  // डबल-टैप से दोबारा पेमेंट रोकने के लिए तुरंत लॉक करें
   wAct.id = null;
   hide('waModal');
 
@@ -154,7 +153,6 @@ function cfmWAct() {
   if (navigator.onLine) syncCloud(true);
 }
 
-// टीम पासबुक से गलत / डुप्लीकेट भुगतान या फिक्स एंट्री हटाना
 function delWLEntry(wlId, wId) {
   if (role !== 'owner') { alertBox("आप एडमिन नहीं हैं।", "🔒"); return; }
   var idx = D.workerLedger.findIndex(function(x) { return x.id === wlId; });
@@ -165,7 +163,6 @@ function delWLEntry(wlId, wId) {
   confirmBox('"' + e.workerName + '" की ' + (e.dateDisplay || e.dateISO) + ' वाली ' + tpLbl + ' हटाएँ? (रोकड़ व खर्च हिसाब भी अपने आप सही हो जाएगा)', function() {
     D.workerLedger.splice(idx, 1);
 
-    // यदि भुगतान था तो खर्च_व_डीजल से जुड़ा "टीम भुगतान" भी हटाएँ
     if (e.type === 'payment') {
       var eIdx = D.expenses.findIndex(function(ex) { return ex.wlId && ex.wlId === e.id; });
       if (eIdx === -1) {
@@ -179,7 +176,6 @@ function delWLEntry(wlId, wId) {
       if (eIdx !== -1) D.expenses.splice(eIdx, 1);
     }
 
-    // यदि दैनिक हाजिरी से बनी एंट्री थी तो हाजिरी रिकॉर्ड भी हटाएँ
     if (String(e.id || '').indexOf('WL-ATT-') === 0 && Array.isArray(D.attendance)) {
       var attId = 'ATT-' + String(e.id).slice(7);
       D.attendance = D.attendance.filter(function(a) { return a.id !== attId; });
@@ -220,12 +216,74 @@ function renderWList() {
     }).join("");
 }
 
+// =========================================================
+// ग्राहक उधार उम्र (Due Aging: 30+ / 60+ / 90+ दिन) गणना
+// =========================================================
+function getCustDueAgeDays(c) {
+  if (!c || !(+c.currentBalance > 0)) return 0;
+  var charges = [];
+  (D.transactions || []).forEach(function(t) {
+    if (t.custId === c.id || (!t.custId && t.custName === c.name)) {
+      var ch = +t.charge || 0;
+      if (ch > 0) charges.push({ iso: recISO(t), amt: ch });
+    }
+  });
+  (D.machineWorks || []).forEach(function(m) {
+    if (m.custId === c.id || (!m.custId && m.custName === c.name)) {
+      var ch = +m.charge || 0;
+      if (ch > 0) charges.push({ iso: recISO(m), amt: ch });
+    }
+  });
+  charges.sort(function(a, b) { return b.iso.localeCompare(a.iso); });
+
+  var oldestISO = "";
+  if (charges.length) {
+    var rem = +c.currentBalance || 0;
+    for (var i = 0; i < charges.length; i++) {
+      oldestISO = charges[i].iso;
+      rem = rnd(rem - charges[i].amt);
+      if (rem <= 0) break;
+    }
+    // यदि शुरुआती बकाया अभी भी बचा है और dueSinceISO पुराना है
+    if (rem > 0 && c.dueSinceISO && c.dueSinceISO < oldestISO) {
+      oldestISO = c.dueSinceISO;
+    }
+  } else if (c.dueSinceISO) {
+    oldestISO = c.dueSinceISO;
+  }
+
+  if (!oldestISO || !/^\d{4}-\d{2}-\d{2}$/.test(oldestISO)) return 0;
+  var p = oldestISO.split("-");
+  var dOld = new Date(+p[0], +p[1] - 1, +p[2]);
+  var now = new Date(), dNow = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.round((dNow - dOld) / 86400000));
+}
+
+function dueAgeBadgeHtml(days) {
+  if (days >= 90) {
+    return '<span style="display:inline-block;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:4px;margin-top:2px">🚨 ' + days + ' दिन पुराना (90+)</span>';
+  }
+  if (days >= 60) {
+    return '<span style="display:inline-block;background:#ffedd5;color:#c2410c;border:1px solid #fdba74;font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:4px;margin-top:2px">🔥 ' + days + ' दिन पुराना (60+)</span>';
+  }
+  if (days >= 30) {
+    return '<span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:4px;margin-top:2px">⏳ ' + days + ' दिन पुराना (30+)</span>';
+  }
+  if (days >= 7) {
+    return '<span style="display:inline-block;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;margin-top:2px">📅 ' + days + ' दिन से बाकी</span>';
+  }
+  return '';
+}
+
 // --- ग्राहक खाता, खेत GPS व वसूली की वादा तारीख ---
 function openDueCustomers() { setCFil('due'); switchTab('customers'); }
 function setCFil(m) {
   cFil = m;
-  $('bCFAll').className = m === 'all' ? 'tbtn act' : 'tbtn';
-  $('bCFDue').className = m === 'due' ? 'tbtn act' : 'tbtn';
+  var map = { all: 'bCFAll', due: 'bCFDue', d30: 'bCF30', d60: 'bCF60', d90: 'bCF90' };
+  Object.keys(map).forEach(function(k) {
+    var el = $(map[k]);
+    if (el) el.className = (k === m) ? 'tbtn act' : 'tbtn';
+  });
   renderCusts();
 }
 
@@ -282,6 +340,8 @@ function saveCustomer() {
     if (c) {
       c.name = n; c.phone = ph; c.village = v; c.paddyQty = q; c.paddyUnit = u;
       c.gps = gps; c.currentBalance = d; c.promiseDate = d > 0 ? pr : "";
+      if (d > 0 && !c.dueSinceISO) c.dueSinceISO = offISO(0);
+      if (d <= 0) c.dueSinceISO = "";
     }
     D.bookings.forEach(function(b) {
       if (b.custId === edCId) {
@@ -294,7 +354,7 @@ function saveCustomer() {
   } else {
     D.customers.push({
       id: "CUST-" + Date.now(), name: n, phone: ph, village: v, paddyQty: q, paddyUnit: u,
-      gps: gps, currentBalance: d, promiseDate: d > 0 ? pr : ""
+      gps: gps, currentBalance: d, promiseDate: d > 0 ? pr : "", dueSinceISO: d > 0 ? offISO(0) : ""
     });
     cancelEditC(); toast("✅ नया ग्राहक जुड़ा!");
   }
@@ -334,14 +394,13 @@ function cfmCPay() {
   var iso = $('cpDt').value || offISO(0), pc = +$('cpCs').value || 0, pu = +$('cpUp').value || 0, amt = rnd(pc + pu), nt = $('cpNt').value.trim();
   if (!c || amt <= 0) { alertBox("नकद या UPI में राशि भरें।", "⚠️"); return; }
 
-  // डबल-टैप सुरक्षा
   cpCId = null;
   hide('cpModal');
 
   var md = (pc > 0 && pu > 0) ? "नकद+UPI" : (pu > 0 ? "UPI" : "नकद");
   var ob = +c.currentBalance || 0, nb = rnd(ob - amt), ds = dispISO(iso).s;
   c.currentBalance = nb;
-  if (nb <= 0) c.promiseDate = "";
+  if (nb <= 0) { c.promiseDate = ""; c.dueSinceISO = ""; }
 
   D.customerPayments.unshift({ id: "CP-" + Date.now(), dateISO: iso, dateDisplay: ds, timestamp: Date.now(), custId: c.id, custName: c.name, paidCash: pc, paidUpi: pu, amount: amt, mode: md, note: nt });
   saveLoc(); renderCusts(); refDash();
@@ -361,7 +420,6 @@ function cfmCPay() {
   show('billModal');
 }
 
-// ग्राहक पासबुक से गलत / डुप्लीकेट बकाया जमा एंट्री हटाना
 function delCPayEntry(cpId, cId) {
   if (role !== 'owner') { alertBox("आप एडमिन नहीं हैं।", "🔒"); return; }
   var idx = D.customerPayments.findIndex(function(x) { return x.id === cpId; });
@@ -381,25 +439,50 @@ function delCPayEntry(cpId, cId) {
 
 function renderCusts() {
   var q = ($('cSrch').value || "").trim().toLowerCase(), vil = $('fCVil').value || "";
-  var l = D.customers.filter(function(c) {
-    if (cFil === 'due' && !(+c.currentBalance > 0)) return false;
+  var minAge = cFil === 'd30' ? 30 : (cFil === 'd60' ? 60 : (cFil === 'd90' ? 90 : 0));
+
+  var enriched = D.customers.map(function(c) {
+    return { c: c, age: getCustDueAgeDays(c) };
+  }).filter(function(item) {
+    var c = item.c;
+    if ((cFil === 'due' || minAge > 0) && !(+c.currentBalance > 0)) return false;
+    if (minAge > 0 && item.age < minAge) return false;
     if (vil && c.village !== vil) return false;
     if (q && ((c.name + " " + c.village + " " + c.phone).toLowerCase().indexOf(q) === -1)) return false;
     return true;
   });
 
-  $('cList').innerHTML = !l.length
-    ? '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:10px">कोई ग्राहक नहीं मिला</div>'
-    : l.map(function(c) {
+  // बकाया या उम्र फ़िल्टर चुनने पर सबसे पुराने बकायेदार ऊपर आएँगे
+  if (cFil !== 'all') {
+    enriched.sort(function(a, b) {
+      return (b.age - a.age) || ((+b.c.currentBalance || 0) - (+a.c.currentBalance || 0));
+    });
+  }
+
+  var upiId = (D.settings && D.settings.upiId) ? D.settings.upiId.trim() : "";
+
+  $('cList').innerHTML = !enriched.length
+    ? '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:10px">इस फ़िल्टर में कोई ग्राहक नहीं मिला</div>'
+    : enriched.map(function(item) {
+      var c = item.c, age = item.age;
       var ph = (c.phone || "").replace(/\D/g, ""), hp = ph.length >= 10, pt = pTxt(c.paddyQty, c.paddyUnit);
       var promTxt = (c.promiseDate && +c.currentBalance > 0) ? dispISO(c.promiseDate).s : "";
       var gpsBtn = (typeof gpsBtnHtml === 'function') ? gpsBtnHtml(c.gps) : '';
-      var wa = hp ? "https://api.whatsapp.com/send?phone=91" + ph + "&text=" + encodeURIComponent("🌾 *" + D.settings.shopName + "*\nनमस्ते " + c.name + " जी, आपका कुल बकाया ₹" + c.currentBalance + " है। धन्यवाद! 🙏") : "#";
+      var ageTag = dueAgeBadgeHtml(age);
+
+      var upiMsg = (+c.currentBalance > 0 && upiId)
+        ? ("\n💳 *ऑनलाइन भुगतान (UPI ID):* " + upiId + "\n🔗 upi://pay?pa=" + encodeURIComponent(upiId) + "&pn=" + encodeURIComponent(D.settings.shopName) + "&am=" + c.currentBalance + "&cu=INR")
+        : "";
+      var ageLine = (age >= 15 && +c.currentBalance > 0) ? (" (" + age + " दिन से बकाया)") : "";
+      var waTxt = "🌾 *" + D.settings.shopName + "* 🌾\nनमस्ते " + c.name + " जी,\nआपका कुल बकाया *₹" + c.currentBalance + "*" + ageLine + " है।" + upiMsg + "\nकृपया शीघ्र हिसाब चुकता करें। धन्यवाद! 🙏";
+      var wa = hp ? "https://api.whatsapp.com/send?phone=91" + ph + "&text=" + encodeURIComponent(waTxt) : "#";
+
       return '<div class="txi" style="flex-direction:column;align-items:stretch;gap:6px"><div class="fl" style="align-items:flex-start">' +
         '<div><strong>' + c.name + '</strong>' + (c.village !== '-' ? ' <span style="font-size:10px;background:#e2e8f0;padding:1px 5px;border-radius:4px">' + c.village + '</span>' : '') +
         '<br><span style="font-size:10.5px;color:#64748b">📱 ' + c.phone + '</span>' +
         (pt ? '<br><span class="pbdg">🌾 ' + pt + '</span>' : '') +
-        (promTxt ? ' <span class="prom-bdg">🔔 वादा: ' + promTxt + '</span>' : '') + '</div>' +
+        (promTxt ? ' <span class="prom-bdg">🔔 वादा: ' + promTxt + '</span>' : '') +
+        (ageTag ? '<br>' + ageTag : '') + '</div>' +
         '<div style="text-align:right;font-weight:900;font-size:14px;color:' + (c.currentBalance > 0 ? '#dc2626' : '#16a34a') + '">₹' + c.currentBalance + '</div></div>' +
         '<div class="fl"><div style="display:flex;gap:4px">' +
         '<button type="button" class="bsm" style="background:#0f172a" onclick="openCPB(\'' + c.id + '\')">📋 पासबुक</button>' +
@@ -409,7 +492,7 @@ function renderCusts() {
         (+c.currentBalance > 0 ? '<button type="button" class="ib ip" onclick="openPromModal(\'' + c.id + '\')" title="वादा तारीख">🔔</button>' : '') +
         '<button type="button" class="ib ie" onclick="editC(\'' + c.id + '\')">✏️</button>' +
         (c.id !== 'CUST-CASH' ? '<button type="button" class="ib id" onclick="delC(\'' + c.id + '\')">🗑️</button>' : '') +
-        (hp ? '<a href="tel:' + ph + '" class="ib ic">📞</a><a href="' + wa + '" target="_blank" class="ib iw">💬</a>' : '') +
+        (hp ? '<a href="tel:' + ph + '" class="ib ic">📞</a><a href="' + wa + '" target="_blank" class="ib iw" title="UPI सहित WhatsApp रिमाइंडर">💬</a>' : '') +
         '</div></div></div>';
     }).join("");
 }
@@ -533,21 +616,26 @@ function openDuesSheet() {
   $('pbSub').innerText = "बकाया वसूली सूची" + (vil ? " — " + vil : " (सभी गाँव)");
   $('pbDt').innerText = "दिनांक: " + dispISO(offISO(0)).s;
   $('pbSign').innerText = "वसूलीकर्ता हस्ताक्षर";
-  $('pbTh').innerHTML = '<th>क्र.</th><th>ग्राहक / गाँव</th><th>मोबाइल</th><th style="text-align:right">बकाया (₹)</th><th>वादा / जमा</th>';
+  $('pbTh').innerHTML = '<th>क्र.</th><th>ग्राहक / गाँव</th><th>मोबाइल</th><th style="text-align:right">बकाया (₹)</th><th>उम्र / वादा</th>';
 
   var tot = 0;
   $('pbTb').innerHTML = !dc.length
     ? '<tr><td colspan="5" style="text-align:center;padding:10px">कोई बकाया नहीं</td></tr>'
     : dc.map(function(c, i) {
       tot += +c.currentBalance;
+      var age = getCustDueAgeDays(c);
       var pr = c.promiseDate ? dispISO(c.promiseDate).s : "";
+      var info = (age >= 15 ? (age + " दिन") : "") + (pr ? ((age >= 15 ? "<br>" : "") + "🔔 " + pr) : "");
       return '<tr><td>' + (i + 1) + '</td><td><strong>' + c.name + '</strong><br><span style="font-size:9.5px;color:#64748b">' + c.village + '</span></td>' +
         '<td style="white-space:nowrap">' + c.phone + '</td><td style="text-align:right;font-weight:900;color:#dc2626">₹' + c.currentBalance + '</td>' +
-        '<td style="font-size:9.5px;color:#c2410c">' + pr + '</td></tr>';
+        '<td style="font-size:9.5px;color:#c2410c">' + info + '</td></tr>';
     }).join("") + '<tr style="background:#fef2f2;font-weight:900"><td colspan="3" style="text-align:right">कुल बकाया:</td><td style="text-align:right;color:#dc2626">₹' + rnd(tot) + '</td><td></td></tr>';
 
   var wl = ["📋 *" + D.settings.shopName + " — बकाया सूची*" + (vil ? " (" + vil + ")" : "")];
-  dc.forEach(function(c, i) { wl.push((i + 1) + ". " + c.name + " (" + c.village + ") — *₹" + c.currentBalance + "*"); });
+  dc.forEach(function(c, i) {
+    var age = getCustDueAgeDays(c);
+    wl.push((i + 1) + ". " + c.name + " (" + c.village + ") — *₹" + c.currentBalance + "*" + (age >= 30 ? " [" + age + " दिन]" : ""));
+  });
   wl.push("------------\n*कुल बकाया: ₹" + rnd(tot) + "*");
   $('pbWa').href = "https://api.whatsapp.com/send?text=" + encodeURIComponent(wl.join("\n"));
   show('pbModal');
