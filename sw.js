@@ -1,7 +1,7 @@
 /**
- * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v7 + Passbook Entry Delete)
+ * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v8 + 7 Pro Suite Features)
  */
-const CACHE_NAME = "sanjay-agri-v7";
+const CACHE_NAME = "sanjay-agri-v8";
 const ASSETS = [
   "./",
   "./index.html",
@@ -17,7 +17,8 @@ const ASSETS = [
   "./js_reports.js",
   "./js_machines.js",
   "./js_pro.js",
-  "./js_parts.js"
+  "./js_parts.js",
+  "./js_suite.js"
 ];
 
 self.addEventListener("install", function (e) {
