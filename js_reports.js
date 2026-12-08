@@ -1,5 +1,5 @@
 /* =========================================================
- * js_reports.js — डैशबोर्ड, ड्रम स्टॉक सिंक, पंप खाता व मशीन मुनाफा ग्राफ़
+ * js_reports.js — डैशबोर्ड, पार्ट्स टैब लिंकिंग, ड्रम स्टॉक व मुनाफा ग्राफ़
  * ========================================================= */
 
 function refDash() {
@@ -22,7 +22,7 @@ function refDash() {
     $('promList').innerHTML = dueProm.map(function(c) {
       var ph = (c.phone || "").replace(/\D/g, ""), hp = ph.length >= 10;
       var dtTag = c.promiseDate === td ? "आज" : dispISO(c.promiseDate).s;
-      var wa = hp ? "https://api.whatsapp.com/send?phone=91" + ph + "&text=" + encodeURIComponent("🌾 *" + s.shopName + "*\nनमस्ते " + c.name + " जी, आज बकाया ₹" + c.currentBalance + " जमा करने की वादा तारीख है। कृपया हिसाब चुकता करें। धन्यवाद! 🙏") : "#";
+      var wa = hp ? "[https://api.whatsapp.com/send?phone=91](https://api.whatsapp.com/send?phone=91)" + ph + "&text=" + encodeURIComponent("🌾 *" + s.shopName + "*\nनमस्ते " + c.name + " जी, आज बकाया ₹" + c.currentBalance + " जमा करने की वादा तारीख है। कृपया हिसाब चुकता करें। धन्यवाद! 🙏") : "#";
       return '<div class="frow"><div style="min-width:0"><strong>' + c.name + '</strong>' +
         (c.village && c.village !== '-' ? ' (' + c.village + ')' : '') +
         '<br><span style="font-size:10px;color:#c2410c">वादा: ' + dtTag + ' | बाकी: <strong>₹' + c.currentBalance + '</strong></span></div>' +
@@ -126,6 +126,16 @@ function refDash() {
   $('dPmpDue').innerText = "₹" + pmpBal;
   $('dPmpDue').style.color = pmpBal > 0 ? "#dc2626" : "#16a34a";
 
+  // होम पर स्पेयर पार्ट्स कम-स्टॉक स्टेटस
+  if ($('dPtLow')) {
+    var lowPt = 0, totPt = (D.parts || []).length;
+    (D.parts || []).forEach(function(p) {
+      if ((+p.minQty || 0) > 0 && (+p.qty || 0) <= (+p.minQty || 0)) lowPt++;
+    });
+    $('dPtLow').innerText = lowPt > 0 ? ("⚠️ " + lowPt + " पार्ट्स कम स्टॉक (" + totPt + " कुल)") : ("✅ सभी " + totPt + " पार्ट्स ठीक");
+    $('dPtLow').style.color = lowPt > 0 ? "#dc2626" : "#15803d";
+  }
+
   var cd = 0;
   D.customers.forEach(function(c) { if (+c.currentBalance > 0) cd += +c.currentBalance; });
   $('dTotDue').innerText = "₹" + rnd(cd);
@@ -199,7 +209,7 @@ function sendEveningWaReport() {
     "✅ *शाम को लेने वाला शुद्ध कैश: ₹" + Math.round(ci - co) + "*";
 
   var ownerPh = (D.teamContacts[0] && D.teamContacts[0].phone) ? D.teamContacts[0].phone.replace(/\D/g, "") : "";
-  var url = (ownerPh.length >= 10 ? "https://api.whatsapp.com/send?phone=91" + ownerPh + "&text=" : "https://api.whatsapp.com/send?text=") + encodeURIComponent(msg);
+  var url = (ownerPh.length >= 10 ? "[https://api.whatsapp.com/send?phone=91](https://api.whatsapp.com/send?phone=91)" + ownerPh + "&text=" : "[https://api.whatsapp.com/send?text=](https://api.whatsapp.com/send?text=)") + encodeURIComponent(msg);
   window.open(url, "_blank");
 }
 
@@ -207,11 +217,18 @@ function setExpM(m) {
   expM = m;
   $('bExpM').className = m === 'exp' ? 'tbtn act' : 'tbtn';
   $('bPmpM').className = m === 'pump' ? 'tbtn act' : 'tbtn';
+  if ($('bPrtM')) $('bPrtM').className = m === 'parts' ? 'tbtn act' : 'tbtn';
   $('bIncM').className = m === 'inc' ? 'tbtn act' : 'tbtn';
+
   $('pExp').style.display = m === 'exp' ? 'block' : 'none';
   $('pPump').style.display = m === 'pump' ? 'block' : 'none';
+  if ($('pParts')) $('pParts').style.display = m === 'parts' ? 'block' : 'none';
   $('pInc').style.display = m === 'inc' ? 'block' : 'none';
-  $('eListT').innerText = m === 'exp' ? 'हालिया खर्च व डीजल' : (m === 'pump' ? 'पेट्रोल पंप उधार व भुगतान लेजर' : 'हालिया अन्य कमाई (भूसी आदि)');
+
+  $('eListT').innerText = m === 'exp' ? 'हालिया खर्च व डीजल'
+    : (m === 'pump' ? 'पेट्रोल पंप उधार व भुगतान लेजर'
+    : (m === 'parts' ? 'पार्ट्स खरीद व मशीन फिटिंग इतिहास' : 'हालिया अन्य कमाई (भूसी आदि)'));
+
   if (m === 'pump') {
     if (!$('pmpDt').value) $('pmpDt').value = offISO(0);
     if (!$('pmpNm').value) $('pmpNm').value = D.settings.defaultPumpName || "पेट्रोल पंप";
@@ -225,7 +242,6 @@ function saveExp() {
   var tr = +$('eTr').value || 0, pm = $('ePm').value, ct = $('eCat').value;
   var am = +$('eAmt').value || 0, lt = +$('eLtr').value || 0, nt = $('eNt').value.trim();
 
-  // ड्रम स्टॉक से डीजल भरने पर राशि खाली हो तो औसत दर से अपने आप बन जाएगी
   if (pm === "ड्रम स्टॉक" && ct === "डीजल" && lt > 0 && am <= 0 && typeof getDrumStock === 'function') {
     am = Math.round(lt * getDrumStock().avgRate);
   }
@@ -330,6 +346,11 @@ function delEI(id, mode) {
 
 function renderExp() {
   if (typeof renderDrumStock === 'function') renderDrumStock();
+
+  if (expM === 'parts') {
+    if (typeof renderParts === 'function') renderParts();
+    return;
+  }
 
   if (expM === 'pump') {
     var ps = getPumpSummary();
