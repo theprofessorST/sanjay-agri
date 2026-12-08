@@ -1,8 +1,5 @@
 /* =========================================================
- * js_pro.js — 6 प्रो फीचर्स इंजन:
- * 1. Offline Service Worker   2. Diesel Drum Live Stock
- * 3. Farm GPS & Google Maps   4. Tractor Hour Meter Servicing
- * 5. Team Daily Attendance    6. PNG Photo Receipt & Profit Chart
+ * js_pro.js — सभी प्रो फीचर्स + स्मार्ट ऑटो-सजेशन (नाम, मोबाइल, गाँव व नोट)
  * ========================================================= */
 
 // --- 1. 100% ऑफलाइन Service Worker रजिस्ट्रेशन ---
@@ -39,6 +36,366 @@ function proInit() {
   renderDrumStock();
   renderHourAlerts();
   renderAttendance();
+  initSmartSuggest();
+}
+
+// =========================================================
+// 0. स्मार्ट ऑटो-सजेशन इंजन (नाम, मोबाइल, गाँव, खेत पता/नोट, पंप)
+// =========================================================
+var sgBoxEl = null;
+var sgActiveInp = null;
+var sgActiveCfg = null;
+var sgItems = [];
+
+function escSgHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// हिंदी मात्रा हटाकर मिलते-जुलते शब्दों का सटीक मिलान
+function normSgStr(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[\u093E-\u094D\u0901-\u0903\u0951-\u0954\u0962\u0963]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function scoreSgMatch(qRaw, tRaw) {
+  var q = String(qRaw || "").toLowerCase().trim();
+  var t = String(tRaw || "").toLowerCase().trim();
+  if (!t) return 0;
+  if (!q) return 10;
+  if (t === q) return 120;
+  if (t.indexOf(q) === 0) return 100;
+  if (t.indexOf(q) !== -1) return 85;
+
+  var qn = normSgStr(q), tn = normSgStr(t);
+  if (qn && tn) {
+    if (tn.indexOf(qn) === 0) return 80;
+    if (tn.indexOf(qn) !== -1) return 70;
+    var words = qn.split(" ").filter(Boolean);
+    if (words.length > 1 && words.every(function (w) { return tn.indexOf(w) !== -1; })) return 65;
+    if (qn.length >= 2) {
+      var qi = 0;
+      for (var ti = 0; ti < tn.length && qi < qn.length; ti++) {
+        if (tn[ti] === qn[qi]) qi++;
+      }
+      if (qi === qn.length) return 45;
+    }
+  }
+  return 0;
+}
+
+function collectCustPool() {
+  var list = [], seen = {};
+  (D.customers || []).forEach(function (c) {
+    if (!c || c.id === "CUST-CASH" || !c.name) return;
+    var k = (c.id || "") + "|" + c.name;
+    if (!seen[k]) {
+      seen[k] = 1;
+      list.push({
+        id: c.id,
+        name: c.name.trim(),
+        phone: (c.phone && c.phone !== "-") ? String(c.phone).trim() : "",
+        village: (c.village && c.village !== "-") ? String(c.village).trim() : "",
+        due: +c.currentBalance || 0,
+        inCustomers: true
+      });
+    }
+  });
+  (D.bookings || []).forEach(function (b) {
+    if (!b || !b.custName || b.custId === "CUST-CASH") return;
+    var exists = list.some(function (x) {
+      return (b.custId && x.id === b.custId) || (x.name === b.custName.trim());
+    });
+    if (!exists) {
+      list.push({
+        id: b.custId || "",
+        name: b.custName.trim(),
+        phone: (b.custPhone && b.custPhone !== "-") ? String(b.custPhone).trim() : "",
+        village: (b.custVillage && b.custVillage !== "-") ? String(b.custVillage).trim() : "",
+        due: 0,
+        inCustomers: false
+      });
+    }
+  });
+  return list;
+}
+
+function collectUniqueVals(type) {
+  var map = {}, arr = [];
+  var add = function (v) {
+    var s = String(v || "").trim();
+    if (!s || s === "-" || s === "सामान्य") return;
+    var k = s.toLowerCase();
+    if (!map[k]) { map[k] = 1; arr.push(s); }
+  };
+
+  if (type === "village") {
+    (D.customers || []).forEach(function (c) { add(c.village); });
+    (D.bookings || []).forEach(function (b) { add(b.custVillage); });
+    (D.bookingRequests || []).forEach(function (r) { add(r.custVillage); });
+  } else if (type === "note") {
+    (D.bookings || []).forEach(function (b) { add(b.note); });
+    (D.transactions || []).forEach(function (t) { add(t.note); });
+    (D.machineWorks || []).forEach(function (m) { add(m.note); });
+  } else if (type === "pump") {
+    if (D.settings && D.settings.defaultPumpName) add(D.settings.defaultPumpName);
+    (D.pumpLedger || []).forEach(function (p) { add(p.pumpName); });
+  } else if (type === "expNote") {
+    (D.expenses || []).forEach(function (e) { add(e.note); });
+  }
+  return arr;
+}
+
+function ensureSgBox() {
+  if (sgBoxEl) return sgBoxEl;
+  if (!$("sgProStyle")) {
+    var st = document.createElement("style");
+    st.id = "sgProStyle";
+    st.textContent =
+      ".sg-box{position:fixed;z-index:4000;background:#fff;border:2px solid #2563eb;border-radius:10px;box-shadow:0 10px 26px rgba(15,23,42,.22);overflow-y:auto;display:none;max-height:210px;}" +
+      ".sg-hd{display:flex;justify-content:space-between;align-items:center;padding:5px 9px;background:#eff6ff;border-bottom:1px solid #bfdbfe;font-size:10px;font-weight:800;color:#1e40af;position:sticky;top:0;}" +
+      ".sg-cls{background:#fff;border:1px solid #93c5fd;color:#1d4ed8;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:800;cursor:pointer;}" +
+      ".sg-it{padding:8px 10px;border-bottom:1px solid #f1f5f9;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;}" +
+      ".sg-it:last-child{border-bottom:none;}" +
+      ".sg-it:active,.sg-it:hover{background:#f0f9ff;}";
+    document.head.appendChild(st);
+  }
+  sgBoxEl = document.createElement("div");
+  sgBoxEl.id = "smartSgBox";
+  sgBoxEl.className = "sg-box";
+  document.body.appendChild(sgBoxEl);
+
+  document.addEventListener("pointerdown", function (e) {
+    if (!sgBoxEl || sgBoxEl.style.display === "none") return;
+    if (sgBoxEl.contains(e.target) || (sgActiveInp && sgActiveInp === e.target)) return;
+    hideSmartSg();
+  });
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", positionSmartSg);
+  }
+  window.addEventListener("resize", positionSmartSg);
+  return sgBoxEl;
+}
+
+function hideSmartSg() {
+  if (sgBoxEl) sgBoxEl.style.display = "none";
+  sgActiveInp = null;
+  sgActiveCfg = null;
+  sgItems = [];
+}
+
+function positionSmartSg() {
+  if (!sgBoxEl || !sgActiveInp || sgBoxEl.style.display === "none") return;
+  var rect = sgActiveInp.getBoundingClientRect();
+  var vh = (window.visualViewport && window.visualViewport.height) ? window.visualViewport.height : window.innerHeight;
+  var vw = window.innerWidth;
+  var w = Math.min(vw - 16, Math.max(rect.width, 250));
+  var left = Math.max(8, Math.min(rect.left, vw - w - 8));
+
+  sgBoxEl.style.left = left + "px";
+  sgBoxEl.style.width = w + "px";
+
+  var spaceBelow = vh - rect.bottom;
+  if (spaceBelow >= 125 || rect.top < 160) {
+    sgBoxEl.style.top = (rect.bottom + 4) + "px";
+    sgBoxEl.style.bottom = "auto";
+    sgBoxEl.style.maxHeight = Math.max(115, Math.min(210, spaceBelow - 10)) + "px";
+  } else {
+    sgBoxEl.style.top = "auto";
+    sgBoxEl.style.bottom = (window.innerHeight - rect.top + 4) + "px";
+    sgBoxEl.style.maxHeight = Math.max(115, Math.min(200, rect.top - 58)) + "px";
+  }
+}
+
+function showSmartSg(inp, cfg) {
+  ensureSgBox();
+  sgActiveInp = inp;
+  sgActiveCfg = cfg;
+  var q = inp.value || "";
+  var results = [];
+
+  if (cfg.kind === "custName" || cfg.kind === "custPhone") {
+    var pool = collectCustPool();
+    var qDig = q.replace(/\D/g, "");
+    pool.forEach(function (c) {
+      var sc = 0;
+      if (cfg.kind === "custPhone") {
+        var pDig = c.phone.replace(/\D/g, "");
+        if (!q.trim()) sc = pDig ? 10 : 0;
+        else {
+          sc = Math.max(
+            qDig ? scoreSgMatch(qDig, pDig) : 0,
+            scoreSgMatch(q, c.name + " " + c.village) * 0.7
+          );
+        }
+      } else {
+        sc = Math.max(
+          scoreSgMatch(q, c.name),
+          scoreSgMatch(q, c.name + " " + c.village + " " + c.phone) * 0.85
+        );
+      }
+      if (sc > 0) results.push({ score: sc, data: c, kind: "cust" });
+    });
+  } else {
+    var vals = collectUniqueVals(cfg.kind);
+    vals.forEach(function (v) {
+      var sc = scoreSgMatch(q, v);
+      if (sc > 0 && v.toLowerCase() !== q.trim().toLowerCase()) {
+        results.push({ score: sc, data: v, kind: "text" });
+      }
+    });
+  }
+
+  results.sort(function (a, b) { return b.score - a.score; });
+  sgItems = results.slice(0, 8);
+
+  if (!sgItems.length) {
+    sgBoxEl.style.display = "none";
+    return;
+  }
+
+  var hdTxt = (cfg.kind === "custName" || cfg.kind === "custPhone")
+    ? "👤 पहले से दर्ज ग्राहक (" + sgItems.length + ")"
+    : (cfg.kind === "village" ? "🏡 पहले दर्ज गाँव" : (cfg.kind === "pump" ? "🛢️ पेट्रोल पंप" : "📝 पिछले विवरण / खेत पता"));
+
+  var rowsHtml = sgItems.map(function (it, idx) {
+    if (it.kind === "cust") {
+      var c = it.data;
+      var tagTxt = cfg.ctx === "customer" ? "एडिट ✏️" : "चुनें ✓";
+      var tagBg = cfg.ctx === "customer" ? "#fef3c7;color:#92400e" : "#dcfce7;color:#166534";
+      return '<div class="sg-it" onclick="pickSmartSg(' + idx + ')">' +
+        '<div style="min-width:0">' +
+          '<strong style="color:#0f172a">' + escSgHtml(c.name) + '</strong>' +
+          (c.village ? ' <span style="font-size:10px;background:#e2e8f0;padding:1px 5px;border-radius:4px">' + escSgHtml(c.village) + '</span>' : '') +
+          '<div style="font-size:10.5px;color:#64748b;margin-top:2px">' +
+            (c.phone ? '📱 ' + escSgHtml(c.phone) : '📱 नंबर नहीं') +
+            (c.due > 0 ? ' • <strong style="color:#dc2626">बाकी ₹' + c.due + '</strong>' : '') +
+          '</div>' +
+        '</div>' +
+        '<span style="font-size:10px;font-weight:800;padding:3px 7px;border-radius:6px;flex-shrink:0;background:' + tagBg + '">' + tagTxt + '</span>' +
+      '</div>';
+    }
+    var ic = cfg.kind === "village" ? "🏡 " : (cfg.kind === "pump" ? "🛢️ " : "📝 ");
+    return '<div class="sg-it" onclick="pickSmartSg(' + idx + ')">' +
+      '<strong style="color:#0f172a">' + ic + escSgHtml(it.data) + '</strong>' +
+      '<span style="font-size:10px;color:#2563eb;font-weight:800">भरें ↵</span>' +
+    '</div>';
+  }).join("");
+
+  sgBoxEl.innerHTML =
+    '<div class="sg-hd"><span>' + hdTxt + '</span>' +
+    '<button type="button" class="sg-cls" onclick="hideSmartSg()">✕ बंद</button></div>' +
+    rowsHtml;
+
+  sgBoxEl.style.display = "block";
+  positionSmartSg();
+}
+
+function pickSmartSg(idx) {
+  var it = sgItems[idx];
+  var cfg = sgActiveCfg;
+  var inp = sgActiveInp;
+  if (!it || !cfg || !inp) { hideSmartSg(); return; }
+
+  if (it.kind === "text") {
+    inp.value = it.data;
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    hideSmartSg();
+    return;
+  }
+
+  var c = it.data;
+  if (cfg.ctx === "booking") {
+    if (c.inCustomers && typeof setBkMode === "function") {
+      setBkMode("select");
+      if ($("sBkCust")) $("sBkCust").value = c.id;
+      if (typeof onBkCustChg === "function") onBkCustChg();
+      ["bkN", "bkP", "bkV"].forEach(function (k) { if ($(k)) $(k).value = ""; });
+      toast("✅ पुराना ग्राहक चुना गया: " + c.name + (c.village ? " (" + c.village + ")" : ""));
+    } else {
+      if ($("bkN")) $("bkN").value = c.name;
+      if ($("bkP")) $("bkP").value = c.phone;
+      if ($("bkV")) $("bkV").value = c.village;
+    }
+  } else if (cfg.ctx === "kutai") {
+    if (c.inCustomers && typeof setCMode === "function") {
+      setCMode("select");
+      if ($("sCust")) $("sCust").value = c.id;
+      if (typeof onCustChg === "function") onCustChg();
+      ["ncN", "ncP", "ncV"].forEach(function (k) { if ($(k)) $(k).value = ""; });
+      toast("✅ पुराना ग्राहक चुना गया: " + c.name + (c.village ? " (" + c.village + ")" : ""));
+    } else {
+      if ($("ncN")) $("ncN").value = c.name;
+      if ($("ncP")) $("ncP").value = c.phone;
+      if ($("ncV")) $("ncV").value = c.village;
+    }
+  } else if (cfg.ctx === "machine") {
+    if (c.inCustomers && typeof mcSetCMode === "function") {
+      mcSetCMode("select");
+      if ($("mcCust")) $("mcCust").value = c.id;
+      if (typeof mcOnCustChg === "function") mcOnCustChg();
+      ["mcNcN", "mcNcP", "mcNcV"].forEach(function (k) { if ($(k)) $(k).value = ""; });
+      toast("✅ पुराना ग्राहक चुना गया: " + c.name + (c.village ? " (" + c.village + ")" : ""));
+    } else {
+      if ($("mcNcN")) $("mcNcN").value = c.name;
+      if ($("mcNcP")) $("mcNcP").value = c.phone;
+      if ($("mcNcV")) $("mcNcV").value = c.village;
+    }
+  } else if (cfg.ctx === "customer") {
+    if (c.inCustomers && typeof editC === "function") {
+      editC(c.id);
+      toast("✏️ यह ग्राहक पहले से मौजूद है — एडिट मोड खुल गया");
+    } else {
+      if ($("cN")) $("cN").value = c.name;
+      if ($("cP")) $("cP").value = c.phone;
+      if ($("cV")) $("cV").value = c.village;
+    }
+  }
+
+  hideSmartSg();
+}
+
+function initSmartSuggest() {
+  var bindings = [
+    // बुकिंग फॉर्म
+    { id: "bkN",   kind: "custName",  ctx: "booking" },
+    { id: "bkP",   kind: "custPhone", ctx: "booking" },
+    { id: "bkV",   kind: "village",   ctx: "booking" },
+    { id: "bkNt",  kind: "note",      ctx: "booking" },
+    // कुटाई फॉर्म
+    { id: "ncN",   kind: "custName",  ctx: "kutai" },
+    { id: "ncP",   kind: "custPhone", ctx: "kutai" },
+    { id: "ncV",   kind: "village",   ctx: "kutai" },
+    { id: "iNt",   kind: "note",      ctx: "kutai" },
+    // कृषि मशीन फॉर्म
+    { id: "mcNcN", kind: "custName",  ctx: "machine" },
+    { id: "mcNcP", kind: "custPhone", ctx: "machine" },
+    { id: "mcNcV", kind: "village",   ctx: "machine" },
+    { id: "mcNt",  kind: "note",      ctx: "machine" },
+    // ग्राहक खाता फॉर्म
+    { id: "cN",    kind: "custName",  ctx: "customer" },
+    { id: "cP",    kind: "custPhone", ctx: "customer" },
+    { id: "cV",    kind: "village",   ctx: "customer" },
+    // पंप व खर्च विवरण
+    { id: "pmpNm", kind: "pump",      ctx: "pump" },
+    { id: "eNt",   kind: "expNote",   ctx: "exp" }
+  ];
+
+  bindings.forEach(function (cfg) {
+    var el = $(cfg.id);
+    if (!el || el._sgBound) return;
+    el._sgBound = true;
+    el.setAttribute("autocomplete", "off");
+    el.addEventListener("focus", function () { showSmartSg(el, cfg); });
+    el.addEventListener("input", function () { showSmartSg(el, cfg); });
+  });
 }
 
 // =========================================================
@@ -89,7 +446,6 @@ function getDrumStock() {
   var boughtL = 0, boughtAmt = 0, usedL = 0;
 
   (D.pumpLedger || []).forEach(function (x) {
-    // केवल ड्रम/बल्क खरीद (सीधी ट्रैक्टर एंट्री PMP-EXP- छोड़कर)
     if (x.type === "buy" && String(x.id || "").indexOf("PMP-EXP-") !== 0) {
       boughtL += +x.litre || 0;
       boughtAmt += +x.credit || 0;
@@ -272,7 +628,6 @@ function saveHourMeters() {
   hm.limits.filter = Math.max(10, +$("hmLimFil").value || 100);
   hm.limits.blade = Math.max(10, +$("hmLimBld").value || 150);
 
-  // पहली बार घंटे डालने पर लास्ट सर्विस 0 न रहे तो यूज़र आसानी से रीसेट कर सके
   saveLoc(); renderHourGrid(); chkSrv(); renderHourAlerts();
   toast("✅ ट्रैक्टर घंटे व सीमा सेव!");
   if (navigator.onLine) syncCloud(true);
@@ -313,7 +668,6 @@ function renderAttendance() {
     var rec = D.attendance.find(function (a) { return a.dateISO === iso && a.workerId === w.id; });
     var st = rec ? rec.status : "";
 
-    // इस माह की कुल हाजिरी गिनती
     var mP = 0, mH = 0, mA = 0;
     D.attendance.forEach(function (a) {
       if (a.workerId === w.id && (a.dateISO || "").slice(0, 7) === ym) {
@@ -354,13 +708,11 @@ function markAtt(workerId, status) {
     else if (status === "H") credit = rnd((+w.fixedRate) / 2);
   }
 
-  // हाजिरी अपडेट या जोड़ें
   var idx = D.attendance.findIndex(function (a) { return a.dateISO === iso && a.workerId === w.id; });
   var obj = { id: attId, dateISO: iso, dateDisplay: ds, workerId: w.id, workerName: w.name, status: status, credit: credit };
   if (idx !== -1) D.attendance[idx] = obj;
   else D.attendance.unshift(obj);
 
-  // यदि दैनिक फिक्स सदस्य है तो पासबुक में अपने आप जोड़ें / अपडेट करें
   D.workerLedger = D.workerLedger.filter(function (l) { return l.id !== wlId; });
   if (credit > 0) {
     D.workerLedger.push({
@@ -398,7 +750,6 @@ function generateReceiptPng() {
   var title = ($("bmH") && $("bmH").innerText) || "पक्की रसीद";
   var rawHtml = ($("bmTxt") && $("bmTxt").innerHTML) || "";
 
-  // HTML से साफ टेक्स्ट लाइनें निकालें
   var rawLines = rawHtml.split(/<br\s*\/?>/i).map(function (ln) {
     var tmp = document.createElement("div");
     tmp.innerHTML = ln;
@@ -425,14 +776,12 @@ function generateReceiptPng() {
     cv.width = W; cv.height = H;
     var ctx = cv.getContext("2d");
 
-    // सफेद बैकग्राउंड व बाहरी बॉर्डर
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = "#1e3a8a";
     ctx.lineWidth = 6;
     ctx.strokeRect(12, 12, W - 24, H - 24);
 
-    // नीला हेडर बैनर
     ctx.fillStyle = "#1d4ed8";
     ctx.fillRect(18, 18, W - 36, 118);
     ctx.fillStyle = "#ffffff";
@@ -445,7 +794,6 @@ function generateReceiptPng() {
     ctx.font = "600 16px system-ui, sans-serif";
     ctx.fillText((ownerPh ? ("संपर्क: " + ownerPh + "  |  ") : "") + "दिनांक: " + dispISO(offISO(0)).s, W / 2, 124);
 
-    // रसीद विवरण लाइनें
     ctx.textAlign = "left";
     var y = 178;
     wrapped.forEach(function (ln, idx) {
@@ -463,7 +811,6 @@ function generateReceiptPng() {
       y += 36;
     });
 
-    // UPI QR बॉक्स (यदि लोड हुआ हो)
     if (qrImg) {
       y += 12;
       ctx.strokeStyle = "#cbd5e1";
@@ -477,13 +824,11 @@ function generateReceiptPng() {
       ctx.fillText("UPI: " + upi, W / 2, y);
     }
 
-    // फुटर धन्यवाद
     ctx.textAlign = "center";
     ctx.fillStyle = "#64748b";
     ctx.font = "700 18px system-ui, sans-serif";
     ctx.fillText("धन्यवाद! — " + shop, W / 2, H - 38);
 
-    // शेयर या डाउनलोड करें
     cv.toBlob(function (blob) {
       if (!blob) { toast("⚠️ रसीद इमेज नहीं बन सकी"); return; }
       var fName = "Receipt_" + Date.now() + ".png";
@@ -498,15 +843,17 @@ function generateReceiptPng() {
     }, "image/png");
   };
 
-  if (upi && navigator.onLine) {
-    var qr = new Image();
-    qr.crossOrigin = "anonymous";
-    qr.onload = function () {
-      try { drawReceipt(qr); } catch (e) { drawReceipt(null); }
-    };
-    qr.onerror = function () { drawReceipt(null); };
-    qr.src = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" +
-      encodeURIComponent("upi://pay?pa=" + upi + "&pn=" + shop + "&cu=INR");
+  if (upi) {
+    var qrSrc = (typeof makeQrUrl === "function")
+      ? makeQrUrl("upi://pay?pa=" + encodeURIComponent(upi) + "&pn=" + encodeURIComponent(shop) + "&cu=INR", 160)
+      : "";
+    if (qrSrc) {
+      var qr = new Image();
+      qr.crossOrigin = "anonymous";
+      qr.onload = function () { try { drawReceipt(qr); } catch (e) { drawReceipt(null); } };
+      qr.onerror = function () { drawReceipt(null); };
+      qr.src = qrSrc;
+    } else drawReceipt(null);
   } else {
     drawReceipt(null);
   }
