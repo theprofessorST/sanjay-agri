@@ -56,8 +56,12 @@
     </div>
 
     <div id="srvBox" class="sbox" style="display:none">
-      <div style="font-weight:900;font-size:12px">🛠️ मोबिल / सर्विसिंग रिमाइंडर अलर्ट</div>
+      <div class="fl" style="margin-bottom:3px">
+        <span style="font-weight:900;font-size:12px">🛠️ मोबिल / घंटा-मीटर सर्विसिंग अलर्ट</span>
+        <button type="button" class="bsm" style="background:#991b1b;font-size:9.5px;padding:3px 7px" onclick="openHourModal()">⏱️ घंटे अपडेट</button>
+      </div>
       <div id="srvList"></div>
+      <div id="hourSrvList"></div>
     </div>
 
     <div class="desk-grid-2">
@@ -79,7 +83,8 @@
         </div>
 
         <div class="fl" style="font-size:11.5px;font-weight:800;color:#334155;margin-bottom:6px">
-          <span>🚜 ट्रैक्टर-वार रिपोर्ट (आज)</span><span style="font-size:10px;color:#64748b">डीजल औसत सहित</span>
+          <span>🚜 ट्रैक्टर-वार रिपोर्ट (आज)</span>
+          <button type="button" class="bsm" style="background:#0f172a;font-size:10px;padding:3px 8px" onclick="openHourModal()">⏱️ घंटा-मीटर / सर्विस</button>
         </div>
         <div class="g2" style="margin-bottom:11px">
           <div class="tcard t1">
@@ -117,7 +122,7 @@
             <div style="font-size:11px;font-weight:800;color:#166534">👷 टीम व ड्राइवर कुल बाकी</div>
             <div style="font-size:18px;font-weight:900;color:#15803d" id="dLabDue">₹0</div>
           </div>
-          <button type="button" class="dbtn" onclick="switchTab('labor')" style="background:#16a34a;color:#fff">टीम पासबुक →</button>
+          <button type="button" class="dbtn" onclick="switchTab('labor')" style="background:#16a34a;color:#fff">टीम / हाजिरी →</button>
         </div>
 
         <div class="card fl" id="dPmpCard" style="background:#fefce8;border-color:#fde047;padding:9px 12px">
@@ -125,7 +130,7 @@
             <div style="font-size:11px;font-weight:800;color:#854d0e">🛢️ डीजल पंप उधार बाकी</div>
             <div style="font-size:17px;font-weight:900;color:#a16207" id="dPmpDue">₹0</div>
           </div>
-          <button type="button" class="dbtn" onclick="openPumpTab()" style="background:#ca8a04;color:#fff">पंप खाता →</button>
+          <button type="button" class="dbtn" onclick="openPumpTab()" style="background:#ca8a04;color:#fff">पंप / ड्रम →</button>
         </div>
 
         <div class="duec">
@@ -211,6 +216,15 @@
           <div class="g2">
             <div class="fg"><label class="lbl">⏰ समय *</label><input type="time" id="bkTm" class="inp" value="09:00" style="font-weight:800"></div>
             <div class="fg"><label class="lbl">📝 नोट / खेत पता</label><input id="bkNt" class="inp" placeholder="उदा. खलिहान / नहर पर"></div>
+          </div>
+
+          <!-- खेत की GPS लोकेशन -->
+          <div class="fg">
+            <label class="lbl">📍 खेत / खलिहान GPS लोकेशन (वैकल्पिक)</label>
+            <div class="qrow">
+              <input id="bkGps" class="inp" placeholder="GPS पिन या Google Maps लिंक" style="font-size:12px">
+              <button type="button" class="bsm" style="background:#0284c7;padding:8px" onclick="captureGps('bkGps')">📍 लोकेशन लें</button>
+            </div>
           </div>
 
           <div id="bkPaddyWrap">
@@ -442,8 +456,16 @@
     </div>
   </div>
 
-  <!-- 4. टीम -->
+  <!-- 4. टीम + दैनिक हाजिरी शीट -->
   <div id="tabLabor" style="display:none">
+    <div class="card" style="background:#f0fdf4;border:1.5px solid #86efac">
+      <div class="fl" style="margin-bottom:7px;flex-wrap:wrap">
+        <span style="font-weight:900;font-size:13.5px;color:#166534">📋 दैनिक हाजिरी शीट (1-टैप)</span>
+        <input type="date" id="attDt" class="inp" onchange="renderAttendance()" style="width:auto;padding:5px 8px;font-size:12px;font-weight:800">
+      </div>
+      <div id="attList"></div>
+    </div>
+
     <div class="desk-grid-2">
       <div class="card">
         <div id="wEBan" class="eban"><span>✏️ टीम सदस्य एडिट</span><button type="button" onclick="cancelEditW()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">रद्द</button></div>
@@ -471,7 +493,7 @@
     </div>
   </div>
 
-  <!-- 5. खाता -->
+  <!-- 5. खाता + ग्राहक खेत GPS -->
   <div id="tabCustomers" style="display:none">
     <div class="desk-grid-2">
       <div class="card">
@@ -480,6 +502,13 @@
         <input id="cN" class="inp" placeholder="ग्राहक का नाम *" style="margin-bottom:7px">
         <div class="g2" style="margin-bottom:7px"><input type="tel" id="cP" class="inp" placeholder="मोबाइल नंबर"><input id="cV" class="inp" placeholder="गाँव"></div>
         <div class="qrow" style="margin-bottom:7px"><input type="number" step="0.5" id="cQ" class="inp" placeholder="धान मात्रा (उदा. 15/80)"><select id="cU" class="inp"><option value="कुंतल">कुंतल</option><option value="बोरी">बोरी</option></select></div>
+        <div class="fg">
+          <label class="lbl">📍 खेत / खलिहान GPS लोकेशन</label>
+          <div class="qrow">
+            <input id="cGps" class="inp" placeholder="GPS या Maps लिंक" style="font-size:12px">
+            <button type="button" class="bsm" style="background:#0284c7;padding:8px" onclick="captureGps('cGps')">📍 लोकेशन लें</button>
+          </div>
+        </div>
         <div class="g2" style="margin-bottom:9px">
           <div><label class="lbl">बकाया राशि (₹)</label><input type="number" id="cD" class="inp" placeholder="0"></div>
           <div><label class="lbl">🔔 वसूली वादा तारीख</label><input type="date" id="cProm" class="inp"></div>
@@ -508,8 +537,10 @@
     </div>
   </div>
 
-  <!-- 6. डीजल, पंप उधार खाता व अन्य कमाई -->
+  <!-- 6. डीजल ड्रम लाइव स्टॉक, पंप उधार खाता व अन्य कमाई -->
   <div id="tabExpenses" style="display:none">
+    <div id="drumStockBox" class="pmp-box" style="margin-bottom:11px"></div>
+
     <div class="desk-grid-2">
       <div class="card">
         <div class="g3" style="margin-bottom:10px">
@@ -521,7 +552,7 @@
         <div id="pExp">
           <div class="g2" style="margin-bottom:7px">
             <div><label class="lbl">ट्रैक्टर / मिल</label><select id="eTr" class="inp"><option value="1">ट्रैक्टर 1</option><option value="2">ट्रैक्टर 2</option><option value="0">सामान्य / मिल</option></select></div>
-            <div><label class="lbl">माध्यम</label><select id="ePm" class="inp"><option value="नकद">💵 नकद</option><option value="UPI">📱 UPI</option><option value="पंप उधार">🛢️ पंप उधार</option></select></div>
+            <div><label class="lbl">माध्यम</label><select id="ePm" class="inp"><option value="नकद">💵 नकद</option><option value="UPI">📱 UPI</option><option value="पंप उधार">🛢️ पंप उधार</option><option value="ड्रम स्टॉक">🛢️ ड्रम स्टॉक</option></select></div>
           </div>
           <div class="g2" style="margin-bottom:7px">
             <div><label class="lbl">श्रेणी</label><select id="eCat" class="inp" onchange="togLtr()"><option value="डीजल">डीजल ⛽</option><option value="मोबिल/सर्विसिंग">मोबिल/सर्विसिंग 🛠️</option><option value="मरम्मत">मरम्मत ⚙️</option><option value="टीम भुगतान">टीम भुगतान</option><option value="अन्य">अन्य</option></select></div>
@@ -579,7 +610,7 @@
     </div>
   </div>
 
-  <!-- 7. रिपोर्ट -->
+  <!-- 7. रिपोर्ट + मशीन-वार कमाई ग्राफ़ -->
   <div id="tabReports" style="display:none">
     <div class="card">
       <div class="fl" style="margin-bottom:9px">
@@ -607,9 +638,14 @@
         </div>
         <div>
           <div style="font-size:12px;font-weight:900;color:#334155;margin-bottom:6px">🚜 ट्रैक्टर-वार तुलना व डीजल औसत</div>
-          <div class="g2">
+          <div class="g2" style="margin-bottom:11px">
             <div class="tcard t1"><span class="ttag" id="rT1N">ट्रैक्टर 1</span><div class="tmet"><span>कुंतल:</span><strong id="rT1Q">0 Qtl</strong></div><div class="tmet"><span>कमाई:</span><strong style="color:#16a34a" id="rT1E">₹0</strong></div><div class="tmet"><span>डीजल:</span><strong style="color:#d97706" id="rT1D">0 L</strong></div><div class="tmet"><span>औसत:</span><strong style="color:#0369a1" id="rT1A">0 L/Qtl</strong></div><div class="tmet" style="border-top:1px solid #e2e8f0;padding-top:3px"><span>बचत:</span><strong style="color:#1e40af" id="rT1Net">₹0</strong></div></div>
             <div class="tcard t2"><span class="ttag" id="rT2N">ट्रैक्टर 2</span><div class="tmet"><span>कुंतल:</span><strong id="rT2Q">0 Qtl</strong></div><div class="tmet"><span>कमाई:</span><strong style="color:#16a34a" id="rT2E">₹0</strong></div><div class="tmet"><span>डीजल:</span><strong style="color:#d97706" id="rT2D">0 L</strong></div><div class="tmet"><span>औसत:</span><strong style="color:#0369a1" id="rT2A">0 L/Qtl</strong></div><div class="tmet" style="border-top:1px solid #e2e8f0;padding-top:3px"><span>बचत:</span><strong style="color:#6b21a8" id="rT2Net">₹0</strong></div></div>
+          </div>
+
+          <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px">
+            <div style="font-size:12px;font-weight:900;color:#1e293b;margin-bottom:8px">📈 मशीन-वार कमाई व हिस्सा ग्राफ़</div>
+            <div id="mcChartBox"></div>
           </div>
         </div>
       </div>
@@ -637,14 +673,15 @@
           <div><label class="lbl" style="color:#991b1b">👑 मालिक पासवर्ड</label><input id="stPO" class="inp"></div>
           <div><label class="lbl" style="color:#991b1b">👷 टीम पासवर्ड</label><input id="stPS" class="inp"></div>
         </div>
-        <button type="button" class="btn b-dk" onclick="saveSettings()">सेटिंग्स सुरक्षित करें</button>
+        <button type="button" class="btn b-dk" onclick="saveSettings()" style="margin-bottom:8px">सेटिंग्स सुरक्षित करें</button>
+        <button type="button" class="btn b-amb" onclick="openHourModal()">⏱️ ट्रैक्टर घंटा-मीटर व पार्ट्स सर्विसिंग</button>
       </div>
 
       <div>
         <div class="card" style="background:#f5f3ff;border-color:#ddd6fe;text-align:center">
           <div style="font-weight:900;font-size:13.5px;color:#5b21b6;margin-bottom:3px">📲 ट्रैक्टर QR सेल्फ-बुकिंग कोड</div>
           <div style="font-size:10.5px;color:#64748b;margin-bottom:7px">प्रिंट करके ट्रैक्टर पर चिपकाएँ — किसान खुद बुकिंग भेजेंगे</div>
-          <input id="stUrl" class="inp" placeholder="https://आपका-नाम.github.io/sanjay-agri/" oninput="updBookQr()" style="font-size:11px;margin-bottom:7px">
+          <input id="stUrl" class="inp" placeholder="https://theprofessorst.github.io/sanjay-agri/" oninput="updBookQr()" style="font-size:11px;margin-bottom:7px">
           <img id="imgBkQr" src="" alt="QR" style="width:145px;height:145px;margin:4px auto;display:block;border-radius:8px;background:#fff;border:1px solid #c4b5fd">
           <div id="lBkQr" style="font-size:10px;color:#6b7280;word-break:break-all;margin:4px 0 8px"></div>
           <button type="button" class="btn b-pur" onclick="openQrPoster()" style="padding:10px;font-size:13px">🖨️ ट्रैक्टर QR पोस्टर प्रिंट करें (A4/A5)</button>
@@ -652,7 +689,7 @@
 
         <div class="card" style="background:#fef2f2;border-color:#fecaca">
           <div style="font-weight:900;font-size:13.5px;color:#991b1b;margin-bottom:3px">📦 सीज़न क्लोज़िंग (नया सीज़न शुरू करें)</div>
-          <div style="font-size:11px;color:#7f1d1d;margin-bottom:8px">पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों का बकाया अगले सीज़न में आगे बढ़ जाएगा।</div>
+          <div style="font-size:11px;color:#7f1d1d;margin-bottom:8px">पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों, पंप व ड्रम डीजल का शेष अगले सीज़न में आगे बढ़ जाएगा।</div>
           <input id="sClsN" class="inp" placeholder="सीज़न नाम (उदा. खरीफ_2026)" style="margin-bottom:8px">
           <button type="button" class="btn" style="background:#b91c1c;font-size:13px" onclick="closeSeason()">📦 सीज़न क्लोज़ करें व नया शुरू करें</button>
         </div>
@@ -672,6 +709,45 @@
   <button type="button" class="ni" id="navExpenses" onclick="navClk('expenses')"><span class="nic">⛽</span>डीजल</button>
   <button type="button" class="ni" id="navSettings" onclick="navClk('settings')"><span class="nic">⚙️</span>सेटिंग</button>
 </nav>
+
+<!-- TRACTOR HOUR METER MODAL -->
+<div id="hourModal" class="ov"><div class="mbox">
+  <div class="fl" style="margin-bottom:8px;border-bottom:1px solid #e2e8f0;padding-bottom:6px">
+    <span style="font-weight:900;font-size:15px;color:#0f172a">⏱️ ट्रैक्टर घंटा-मीटर व सर्विसिंग</span>
+    <button type="button" onclick="hide('hourModal')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 9px;font-weight:800;cursor:pointer">✕</button>
+  </div>
+  <div class="g2" style="margin-bottom:8px">
+    <div><label class="lbl" id="hmT1Lbl">ट्रैक्टर 1 (घंटे)</label><input type="number" id="hmT1Cur" class="inp" style="font-weight:900;color:#1d4ed8"></div>
+    <div><label class="lbl" id="hmT2Lbl">ट्रैक्टर 2 (घंटे)</label><input type="number" id="hmT2Cur" class="inp" style="font-weight:900;color:#7c3aed"></div>
+  </div>
+  <div style="font-size:10.5px;font-weight:800;color:#475569;margin-bottom:4px">सर्विसिंग सीमा (कितने घंटे पर अलर्ट आए):</div>
+  <div class="g2" style="margin-bottom:9px">
+    <div><label class="lbl" style="font-size:10px">🛢️ मोबिल ऑयल</label><input type="number" id="hmLimMob" class="inp" style="padding:6px"></div>
+    <div><label class="lbl" style="font-size:10px">⚙️ हाइड्रोलिक</label><input type="number" id="hmLimHyd" class="inp" style="padding:6px"></div>
+    <div><label class="lbl" style="font-size:10px">🌬️ एयर फ़िल्टर</label><input type="number" id="hmLimFil" class="inp" style="padding:6px"></div>
+    <div><label class="lbl" style="font-size:10px">🔪 रोटावेटर ब्लेड</label><input type="number" id="hmLimBld" class="inp" style="padding:6px"></div>
+  </div>
+  <button type="button" class="btn" onclick="saveHourMeters()" style="padding:9px;font-size:13px;margin-bottom:10px">💾 घंटे व सीमा अपडेट करें</button>
+  <div id="hmGrid"></div>
+</div></div>
+
+<!-- DRUM FILL TO TRACTOR MODAL -->
+<div id="drumFillModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;color:#1e40af;margin-bottom:3px">⛽ ड्रम स्टॉक से ट्रैक्टर में डीजल</div>
+  <div style="font-size:11px;color:#64748b;margin-bottom:9px" id="dfRateHint"></div>
+  <div class="fg"><label class="lbl">ट्रैक्टर चुनें *</label><select id="dfTr" class="inp"><option value="1">ट्रैक्टर 1</option><option value="2">ट्रैक्टर 2</option></select></div>
+  <div class="fg"><label class="lbl">कितना लीटर डाला? *</label><input type="number" step="0.5" id="dfLtr" class="inp" placeholder="उदा. 15" style="font-size:17px;font-weight:900;color:#2563eb"></div>
+  <div class="fg"><label class="lbl">विवरण (वैकल्पिक)</label><input id="dfNt" class="inp" placeholder="उदा. सुबह जुताई से पहले"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('drumFillModal')">रद्द</button><button type="button" class="btn" onclick="saveDrumFill()" style="padding:9px;font-size:13px">✓ स्टॉक से घटाएँ</button></div>
+</div></div>
+
+<!-- DRUM OPENING STOCK MODAL -->
+<div id="drumOpModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;color:#0f172a;margin-bottom:8px">🛢️ ड्रम शुरुआती स्टॉक सेट करें</div>
+  <div class="fg"><label class="lbl">अभी ड्रम में मौजूद डीजल (लीटर)</label><input type="number" step="0.5" id="doLtr" class="inp" style="font-weight:900"></div>
+  <div class="fg"><label class="lbl">औसत डीजल दर (₹/लीटर)</label><input type="number" step="0.5" id="doRt" class="inp" style="font-weight:900"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('drumOpModal')">रद्द</button><button type="button" class="btn b-dk" onclick="saveDrumOp()" style="padding:9px;font-size:13px">✓ सेव करें</button></div>
+</div></div>
 
 <!-- PRINTABLE PASSBOOK / DUES MODAL -->
 <div id="pbModal" class="ov"><div class="mbox">
@@ -770,14 +846,15 @@
   </div>
 </div></div>
 
-<!-- BILL / RECEIPT MODAL -->
+<!-- BILL / RECEIPT MODAL (PNG PHOTO + WHATSAPP) -->
 <div id="billModal" class="ov"><div class="mbox" style="text-align:center">
   <div style="font-size:30px;margin-bottom:5px">✅</div>
   <div style="font-weight:800;font-size:15.5px;color:#166534;margin-bottom:3px" id="bmH">हिसाब सुरक्षित हो गया!</div>
   <div style="font-size:11.5px;color:#64748b;margin-bottom:10px" id="bmS"></div>
   <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:9px;text-align:left;font-size:12px;margin-bottom:12px;line-height:1.55" id="bmTxt"></div>
   <div style="display:flex;flex-direction:column;gap:7px">
-    <a id="bmWa" href="#" target="_blank" class="btn b-wa">💬 WhatsApp पर रसीद भेजें</a>
+    <button type="button" class="btn b-pur" onclick="generateReceiptPng()">🖼️ पक्की फोटो रसीद (PNG) शेयर / सेव</button>
+    <a id="bmWa" href="#" target="_blank" class="btn b-wa">💬 WhatsApp पर टेक्स्ट रसीद भेजें</a>
     <a id="bmCl" href="#" class="btn b-call">📞 ग्राहक को फोन करें</a>
     <button type="button" class="tbtn" onclick="closeBill()" style="padding:9px">✓ ठीक है</button>
   </div>
@@ -813,6 +890,7 @@
 <script src="js_khata.js"></script>
 <script src="js_reports.js"></script>
 <script src="js_machines.js"></script>
+<script src="js_pro.js"></script>
 <script>init();</script>
 </body>
 </html>
