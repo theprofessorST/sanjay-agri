@@ -1,5 +1,5 @@
 /**
- * संजय एग्रीकल्चर वर्क्स — GitHub Pages से Google Apps Script API ब्रिज
+ * संजय एग्रीकल्चर वर्क्स — GitHub Pages से Google Apps Script API ब्रिज (डायग्नोस्टिक सहित)
  */
 (function () {
   if (window.google && window.google.script && window.google.script.run) return;
@@ -10,10 +10,19 @@
     return u;
   }
 
+  function parseGasText(txt) {
+    var clean = String(txt || "").trim();
+    if (!clean) throw new Error("सर्वर से खाली जवाब मिला।");
+    if (clean.charAt(0) === "<") {
+      throw new Error("Apps Script परमिशन/वर्ज़न समस्या: Deploy में 'Anyone' और 'New version' जाँचें।");
+    }
+    return JSON.parse(clean);
+  }
+
   function callPost(payload, okCb, errCb) {
     var url = getApiUrl();
     if (!url) {
-      if (errCb) errCb(new Error("config.js में /exec लिंक नहीं डाला गया है।"));
+      if (errCb) errCb(new Error("config.js में आपका /exec लिंक नहीं डाला गया है।"));
       return;
     }
     fetch(url, {
@@ -22,9 +31,12 @@
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload)
     })
-      .then(function (r) { return r.text(); })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP त्रुटि: " + r.status);
+        return r.text();
+      })
       .then(function (txt) {
-        var data = JSON.parse(txt);
+        var data = parseGasText(txt);
         if (okCb) okCb(data);
       })
       .catch(function (err) {
@@ -45,7 +57,7 @@
       loadDataFromDrive: function () {
         var url = getApiUrl();
         if (!url) {
-          if (errCb) errCb(new Error("config.js में /exec लिंक नहीं डाला गया है।"));
+          if (errCb) errCb(new Error("config.js में आपका /exec लिंक नहीं डाला गया है।"));
           return;
         }
         var sep = url.indexOf("?") === -1 ? "?" : "&";
@@ -53,9 +65,12 @@
           method: "GET",
           redirect: "follow"
         })
-          .then(function (r) { return r.text(); })
+          .then(function (r) {
+            if (!r.ok) throw new Error("HTTP त्रुटि: " + r.status);
+            return r.text();
+          })
           .then(function (txt) {
-            var data = JSON.parse(txt);
+            var data = parseGasText(txt);
             if (okCb) okCb(data);
           })
           .catch(function (err) {
