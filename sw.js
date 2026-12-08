@@ -1,7 +1,7 @@
 /**
- * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v6 + Safe Team Default)
+ * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v7 + Passbook Entry Delete)
  */
-const CACHE_NAME = "sanjay-agri-v6";
+const CACHE_NAME = "sanjay-agri-v7";
 const ASSETS = [
   "./",
   "./index.html",
