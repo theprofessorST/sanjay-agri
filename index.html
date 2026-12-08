@@ -500,7 +500,7 @@
     </div>
   </div>
 
-  <!-- 5. खाता + ग्राहक खेत GPS -->
+  <!-- 5. खाता + ग्राहक खेत GPS + उधार उम्र फ़िल्टर -->
   <div id="tabCustomers" style="display:none">
     <div class="desk-grid-2">
       <div class="card">
@@ -532,12 +532,18 @@
           </div>
         </div>
         <input id="cSrch" class="inp" placeholder="🔍 नाम, गाँव या मोबाइल खोजें..." oninput="renderCusts()" style="margin-bottom:7px">
-        <div class="g2" style="margin-bottom:8px;gap:6px">
+        <div class="g2" style="margin-bottom:6px;gap:6px">
           <select id="fCVil" class="inp" onchange="renderCusts()" style="padding:7px;font-size:12px"><option value="">🏡 सभी गाँव</option></select>
           <div style="display:flex;gap:4px">
             <button type="button" id="bCFAll" class="tbtn act" onclick="setCFil('all')">सभी</button>
             <button type="button" id="bCFDue" class="tbtn" onclick="setCFil('due')">🔴 बकाया</button>
           </div>
+        </div>
+        <!-- उधार उम्र फ़िल्टर -->
+        <div class="g3" style="margin-bottom:8px;gap:5px">
+          <button type="button" id="bCF30" class="tbtn" onclick="setCFil('d30')" style="padding:5px 3px;font-size:10.5px">⏳ 30+ दिन</button>
+          <button type="button" id="bCF60" class="tbtn" onclick="setCFil('d60')" style="padding:5px 3px;font-size:10.5px">🔥 60+ दिन</button>
+          <button type="button" id="bCF90" class="tbtn" onclick="setCFil('d90')" style="padding:5px 3px;font-size:10.5px">🚨 90+ दिन</button>
         </div>
         <div id="cList"></div>
       </div>
@@ -741,7 +747,7 @@
 
         <div class="card" style="background:#fef2f2;border-color:#fecaca">
           <div style="font-weight:900;font-size:13.5px;color:#991b1b;margin-bottom:3px">📦 सीज़न क्लोज़िंग (नया सीज़न शुरू करें)</div>
-          <div style="font-size:11px;color:#7f1d1d;margin-bottom:8px">पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों, पंप, पार्ट्स व ड्रम डीजल का शेष अगले सीज़न में आगे बढ़ जाएगा।</div>
+          <div style="font-size:11px;color:#7f1d1d;margin-bottom:8px">पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों, पंप, पार्ट्स, कागज़ात व ड्रम डीजल का शेष अगले सीज़न में आगे बढ़ जाएगा।</div>
           <input id="sClsN" class="inp" placeholder="सीज़न नाम (उदा. खरीफ_2026)" style="margin-bottom:8px">
           <button type="button" class="btn" style="background:#b91c1c;font-size:13px" onclick="closeSeason()">📦 सीज़न क्लोज़ करें व नया शुरू करें</button>
         </div>
@@ -943,7 +949,7 @@
 <div id="lgModal" class="ov"><div class="mbox">
   <div style="font-weight:800;font-size:15px;text-align:center;margin-bottom:9px">लॉगिन (मालिक / टीम)</div>
   <div class="trow"><button type="button" id="bLgO" class="tbtn act" onclick="setLgTp('owner')">👑 मालिक</button><button type="button" id="bLgS" class="tbtn" onclick="setLgTp('staff')">👷 टीम</button></div>
-  <div class="fg"><label class="lbl" id="lLgP">मालिक पासवर्ड दर्ज करें</label><input type="password" id="iLgP" class="inp" placeholder="पासवर्ड" style="text-align:center;font-size:18px;letter-spacing:3px"></div>
+  <div class="fg"><label class="lbl" id="lLgP">👑 मालिक पासवर्ड दर्ज करें</label><input type="password" id="iLgP" class="inp" placeholder="पासवर्ड" style="text-align:center;font-size:18px;letter-spacing:3px"></div>
   <div class="g2"><button type="button" class="tbtn" onclick="hide('lgModal')">रद्द</button><button type="button" class="btn" onclick="verLg()" style="padding:9px;font-size:13px">लॉगिन</button></div>
 </div></div>
 
@@ -972,6 +978,7 @@
 <script src="js_machines.js"></script>
 <script src="js_pro.js"></script>
 <script src="js_parts.js"></script>
+<script src="js_suite.js"></script>
 <script>init();</script>
 </body>
 </html>
