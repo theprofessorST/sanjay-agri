@@ -1,22 +1,22 @@
 /* =========================================================
- * js_parts.js — ट्रैक्टर, धान मशीन, बेयरिंग, बेल्ट व स्पेयर पार्ट्स स्टॉक (100% एडिटेबल)
+ * js_parts.js — ट्रैक्टर, धान मशीन, बेयरिंग व बेल्ट स्टॉक + पार्ट लाइफ व क्वालिटी ट्रैकिंग
  * ========================================================= */
 
 var DEF_PARTS = [
-  { id: "PT-1",  cat: "ट्रैक्टर",  name: "मोबिल ऑयल",      size: "15W40",          qty: 0, unit: "लीटर", minQty: 5, rate: 320, note: "इंजन ऑयल" },
-  { id: "PT-2",  cat: "ट्रैक्टर",  name: "डीजल फ़िल्टर",     size: "प्राइमरी+सेकेंडरी", qty: 0, unit: "सेट",  minQty: 1, rate: 250, note: "" },
-  { id: "PT-3",  cat: "ट्रैक्टर",  name: "एयर फ़िल्टर",      size: "इनर/आउटर",       qty: 0, unit: "पीस",  minQty: 1, rate: 450, note: "" },
-  { id: "PT-4",  cat: "ट्रैक्टर",  name: "मोबिल फ़िल्टर",     size: "महिंद्रा",          qty: 0, unit: "पीस",  minQty: 1, rate: 180, note: "" },
-  { id: "PT-5",  cat: "धान मशीन", name: "पॉलिशर रबर",      size: "स्टैंडर्ड",         qty: 0, unit: "पीस",  minQty: 2, rate: 150, note: "धान मशीन पॉलिशर" },
-  { id: "PT-6",  cat: "धान मशीन", name: "रोला (रोलर)",     size: "हलर रोला",        qty: 0, unit: "पीस",  minQty: 1, rate: 550, note: "" },
-  { id: "PT-7",  cat: "धान मशीन", name: "जाली / छलनी",     size: "नंबर 6/7",        qty: 0, unit: "पीस",  minQty: 2, rate: 120, note: "" },
-  { id: "PT-8",  cat: "बेयरिंग",   name: "बेयरिंग (6205)",  size: "6205 ZZ",        qty: 0, unit: "पीस",  minQty: 2, rate: 160, note: "धान मशीन" },
-  { id: "PT-9",  cat: "बेयरिंग",   name: "बेयरिंग (6206)",  size: "6206 / 6207",    qty: 0, unit: "पीस",  minQty: 2, rate: 220, note: "शॉफ़्ट / पुली" },
-  { id: "PT-10", cat: "बेयरिंग",   name: "पिलो ब्लॉक बेयरिंग", size: "UCP 205 / 206", qty: 0, unit: "पीस",  minQty: 1, rate: 380, note: "" },
-  { id: "PT-11", cat: "बेल्ट",    name: "वी-बेल्ट (V-Belt)", size: "B-52 / B-56",    qty: 0, unit: "पीस",  minQty: 2, rate: 220, note: "मेन ड्राइव बेल्ट" },
-  { id: "PT-12", cat: "बेल्ट",    name: "वी-बेल्ट (लंबा)",  size: "B-68 / C-85",    qty: 0, unit: "पीस",  minQty: 2, rate: 280, note: "पॉलिशर / ब्लोअर" },
-  { id: "PT-13", cat: "बेल्ट",    name: "फैन बेल्ट",       size: "ट्रैक्टर",          qty: 0, unit: "पीस",  minQty: 1, rate: 190, note: "" },
-  { id: "PT-14", cat: "अन्य मशीन", name: "रोटावेटर ब्लेड",   size: "L-टाइप",         qty: 0, unit: "पीस",  minQty: 6, rate: 140, note: "" }
+  { id: "PT-1",  cat: "ट्रैक्टर",  name: "मोबिल ऑयल",        size: "15W40",            qty: 0, unit: "लीटर", minQty: 5, rate: 320, note: "इंजन ऑयल" },
+  { id: "PT-2",  cat: "ट्रैक्टर",  name: "डीजल फ़िल्टर",       size: "प्राइमरी+सेकेंडरी", qty: 0, unit: "सेट",  minQty: 1, rate: 250, note: "" },
+  { id: "PT-3",  cat: "ट्रैक्टर",  name: "एयर फ़िल्टर",        size: "इनर/आउटर",         qty: 0, unit: "पीस",  minQty: 1, rate: 450, note: "" },
+  { id: "PT-4",  cat: "ट्रैक्टर",  name: "मोबिल फ़िल्टर",       size: "महिंद्रा",            qty: 0, unit: "पीस",  minQty: 1, rate: 180, note: "" },
+  { id: "PT-5",  cat: "धान मशीन", name: "पॉलिशर रबर",        size: "स्टैंडर्ड",           qty: 0, unit: "पीस",  minQty: 2, rate: 150, note: "धान मशीन पॉलिशर" },
+  { id: "PT-6",  cat: "धान मशीन", name: "रोला (रोलर)",       size: "हलर रोला",          qty: 0, unit: "पीस",  minQty: 1, rate: 550, note: "" },
+  { id: "PT-7",  cat: "धान मशीन", name: "जाली / छलनी",       size: "नंबर 6/7",          qty: 0, unit: "पीस",  minQty: 2, rate: 120, note: "" },
+  { id: "PT-8",  cat: "बेयरिंग",   name: "बेयरिंग (6205)",    size: "6205 ZZ",          qty: 0, unit: "पीस",  minQty: 2, rate: 160, note: "धान मशीन" },
+  { id: "PT-9",  cat: "बेयरिंग",   name: "बेयरिंग (6206)",    size: "6206 / 6207",      qty: 0, unit: "पीस",  minQty: 2, rate: 220, note: "शॉफ़्ट / पुली" },
+  { id: "PT-10", cat: "बेयरिंग",   name: "पिलो ब्लॉक बेयरिंग", size: "UCP 205 / 206",    qty: 0, unit: "पीस",  minQty: 1, rate: 380, note: "" },
+  { id: "PT-11", cat: "बेल्ट",    name: "वी-बेल्ट (V-Belt)",   size: "B-52 / B-56",      qty: 0, unit: "पीस",  minQty: 2, rate: 220, note: "मेन ड्राइव बेल्ट" },
+  { id: "PT-12", cat: "बेल्ट",    name: "वी-बेल्ट (लंबा)",    size: "B-68 / C-85",      qty: 0, unit: "पीस",  minQty: 2, rate: 280, note: "पॉलिशर / ब्लोअर" },
+  { id: "PT-13", cat: "बेल्ट",    name: "फैन बेल्ट",         size: "ट्रैक्टर",            qty: 0, unit: "पीस",  minQty: 1, rate: 190, note: "" },
+  { id: "PT-14", cat: "अन्य मशीन", name: "रोटावेटर ब्लेड",     size: "L-टाइप",           qty: 0, unit: "पीस",  minQty: 6, rate: 140, note: "" }
 ];
 
 var edPartId = null;
@@ -32,6 +32,96 @@ function ensurePartsData() {
 function openPartsTab() {
   switchTab("expenses");
   setExpM("parts");
+}
+
+// --- पार्ट की लाइफ (दिन व कितने कुंतल चला) की गणना ---
+function calcMillingQtlBetween(startISO, endISO, machine) {
+  var q = 0;
+  var trFilter = 0;
+  if (String(machine || "").indexOf("T-1:") === 0 || String(machine || "").indexOf("धान मशीन 1") === 0) trFilter = 1;
+  else if (String(machine || "").indexOf("T-2:") === 0 || String(machine || "").indexOf("धान मशीन 2") === 0) trFilter = 2;
+
+  (D.transactions || []).forEach(function (t) {
+    var d = recISO(t);
+    if (d >= startISO && d <= endISO) {
+      if (trFilter === 0 || (+t.tractorId || 1) === trFilter) {
+        q += +t.quintal || 0;
+      }
+    }
+  });
+  return rnd(q);
+}
+
+function getPartPrevFitLife(partId, machine, currentISO) {
+  var prev = (D.partsHistory || []).find(function (h) {
+    return h.type === "use" && h.partId === partId && h.machine === machine;
+  });
+  if (!prev || !prev.dateISO) return null;
+  var d1 = new Date(prev.dateISO + "T00:00:00");
+  var d2 = new Date((currentISO || offISO(0)) + "T00:00:00");
+  var days = Math.max(0, Math.round((d2 - d1) / 86400000));
+  var qtl = calcMillingQtlBetween(prev.dateISO, currentISO || offISO(0), machine);
+  return {
+    prevDate: prev.dateDisplay || prev.dateISO,
+    prevBrand: prev.brand || "",
+    days: days,
+    qtl: qtl
+  };
+}
+
+function getLatestFitInfo(partId) {
+  var last = (D.partsHistory || []).find(function (h) {
+    return h.type === "use" && h.partId === partId;
+  });
+  if (!last || !last.dateISO) return null;
+  var td = offISO(0);
+  var d1 = new Date(last.dateISO + "T00:00:00");
+  var d2 = new Date(td + "T00:00:00");
+  var days = Math.max(0, Math.round((d2 - d1) / 86400000));
+  var qtl = calcMillingQtlBetween(last.dateISO, td, last.machine);
+  return {
+    machine: last.machine,
+    dateDisplay: last.dateDisplay || last.dateISO,
+    brand: last.brand || "",
+    days: days,
+    qtl: qtl
+  };
+}
+
+function ensurePartBrandField() {
+  if ($("paBrandWrap")) return;
+  var ntInp = $("paNt");
+  if (!ntInp || !ntInp.parentNode) return;
+  var wrap = document.createElement("div");
+  wrap.id = "paBrandWrap";
+  wrap.className = "fg";
+  wrap.innerHTML =
+    '<label class="lbl">🏷️ कंपनी / ब्रांड (क्वालिटी ट्रैकिंग के लिए)</label>' +
+    '<input id="paBrand" class="inp" placeholder="उदा. SKF / NBC / Fenner / महिंद्रा / लोकल">';
+  ntInp.parentNode.parentNode.insertBefore(wrap, ntInp.parentNode);
+
+  var prevBox = document.createElement("div");
+  prevBox.id = "paPrevLifeBox";
+  prevBox.style.cssText = "display:none;background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:7px 9px;font-size:11px;color:#1e3a8a;margin-bottom:8px;line-height:1.45";
+  ntInp.parentNode.parentNode.insertBefore(prevBox, wrap);
+}
+
+function updPaPrevLifeHint() {
+  var box = $("paPrevLifeBox");
+  if (!box) return;
+  if (partAct.type !== "use") { box.style.display = "none"; return; }
+  var mach = $("paMach") ? $("paMach").value : "";
+  var iso = $("paDt") ? $("paDt").value : offISO(0);
+  var life = getPartPrevFitLife(partAct.id, mach, iso);
+  if (life) {
+    box.innerHTML =
+      "⏱️ <strong>पिछले पार्ट की लाइफ (" + mach + "):</strong><br>" +
+      "लगा था: <strong>" + life.prevDate + "</strong>" + (life.prevBrand ? (" (" + life.prevBrand + ")") : "") +
+      " ➔ चला: <strong style='color:#15803d'>" + life.days + " दिन</strong> | <strong style='color:#1d4ed8'>" + life.qtl + " Qtl कुटाई</strong>";
+    box.style.display = "block";
+  } else {
+    box.style.display = "none";
+  }
 }
 
 function savePart() {
@@ -120,14 +210,16 @@ function delPart(id) {
   });
 }
 
-// --- खरीदें (+ स्टॉक) या मशीन में लगाएँ (- स्टॉक) मोडल ---
+// --- खरीदें (+ स्टॉक) या मशीन में लगाएँ (- स्टॉक + पिछली लाइफ) ---
 function openPartAct(id, type) {
   ensurePartsData();
+  ensurePartBrandField();
   var p = D.parts.find(function (x) { return x.id === id; }); if (!p) return;
   partAct = { id: id, type: type };
   $("paDt").value = offISO(0);
   $("paQty").value = 1;
   $("paNt").value = "";
+  if ($("paBrand")) $("paBrand").value = p.lastBrand || "";
 
   var s = D.settings;
   $("paMach").innerHTML =
@@ -142,6 +234,9 @@ function openPartAct(id, type) {
   if (p.cat === "धान मशीन" || p.cat === "बेयरिंग" || p.cat === "बेल्ट") {
     $("paMach").value = "धान मशीन 1";
   }
+
+  $("paMach").onchange = updPaPrevLifeHint;
+  $("paDt").onchange = updPaPrevLifeHint;
 
   $("paSub").innerText = p.name + (p.size ? " [" + p.size + "]" : "") + " — मौजूदा स्टॉक: " + p.qty + " " + p.unit;
 
@@ -161,6 +256,7 @@ function openPartAct(id, type) {
     $("paBtn").style.background = "#2563eb";
     $("paBtn").innerText = "✓ फिटिंग दर्ज करें";
   }
+  updPaPrevLifeHint();
   show("partActModal");
 }
 
@@ -177,8 +273,10 @@ function cfmPartAct() {
   var iso = $("paDt").value || offISO(0), ds = dispISO(iso).s, ts = Date.now();
   var q = +$("paQty").value || 0;
   var nt = $("paNt").value.trim();
+  var brand = $("paBrand") ? $("paBrand").value.trim() : "";
 
   if (q <= 0) { alertBox("कृपया सही मात्रा भरें।", "⚠️"); return; }
+  if (brand) p.lastBrand = brand;
 
   if (partAct.type === "in") {
     var amt = Math.max(0, +$("paAmt").value || 0);
@@ -190,7 +288,7 @@ function cfmPartAct() {
 
     D.partsHistory.unshift({
       id: "PH-" + ts, dateISO: iso, dateDisplay: ds, timestamp: ts,
-      type: "in", partId: p.id, partName: p.name, partSize: p.size || "",
+      type: "in", partId: p.id, partName: p.name, partSize: p.size || "", brand: brand,
       machine: "स्टॉक खरीद", qty: rnd(q), unit: p.unit, amt: amt, payMode: pm, note: nt
     });
 
@@ -199,20 +297,29 @@ function cfmPartAct() {
         id: "EXP-PT-" + ts, dateISO: iso, date: ds, timestamp: ts,
         tractorId: 0, tractorName: "पार्ट्स / मरम्मत", cat: "मरम्मत", payMode: pm,
         amt: amt, litre: 0,
-        note: p.name + (p.size ? " (" + p.size + ")" : "") + " × " + q + " " + p.unit + (nt ? " — " + nt : "")
+        note: p.name + (p.size ? " (" + p.size + ")" : "") + (brand ? " [" + brand + "]" : "") + " × " + q + " " + p.unit + (nt ? " — " + nt : "")
       });
     }
     toast("✅ +" + q + " " + p.unit + " " + p.name + " स्टॉक में जुड़ा!");
   } else {
     var mach = $("paMach").value || "धान मशीन 1";
+    var prevLife = getPartPrevFitLife(p.id, mach, iso);
     p.qty = rnd(Math.max(0, (+p.qty || 0) - q));
 
     D.partsHistory.unshift({
       id: "PH-" + ts, dateISO: iso, dateDisplay: ds, timestamp: ts,
-      type: "use", partId: p.id, partName: p.name, partSize: p.size || "",
-      machine: mach, qty: rnd(q), unit: p.unit, amt: rnd(q * (+p.rate || 0)), payMode: "स्टॉक", note: nt
+      type: "use", partId: p.id, partName: p.name, partSize: p.size || "", brand: brand,
+      machine: mach, qty: rnd(q), unit: p.unit, amt: rnd(q * (+p.rate || 0)), payMode: "स्टॉक", note: nt,
+      prevLifeDays: prevLife ? prevLife.days : null,
+      prevLifeQtl: prevLife ? prevLife.qtl : null,
+      prevBrand: prevLife ? prevLife.prevBrand : ""
     });
-    toast("🔧 " + mach + " में " + p.name + " फिटिंग दर्ज!");
+
+    if (prevLife) {
+      toast("🔧 फिटिंग सेव! पिछला " + p.name + " " + prevLife.days + " दिन (" + prevLife.qtl + " Qtl) चला");
+    } else {
+      toast("🔧 " + mach + " में " + p.name + " फिटिंग दर्ज!");
+    }
   }
 
   saveLoc(); hide("partActModal"); renderParts(); refDash();
@@ -257,7 +364,7 @@ function renderParts() {
 
   var list = D.parts.filter(function (p) {
     if (catF && p.cat !== catF) return false;
-    if (q && ((p.name + " " + (p.size || "") + " " + (p.cat || "") + " " + (p.note || "")).toLowerCase().indexOf(q) === -1)) return false;
+    if (q && ((p.name + " " + (p.size || "") + " " + (p.cat || "") + " " + (p.note || "") + " " + (p.lastBrand || "")).toLowerCase().indexOf(q) === -1)) return false;
     return true;
   });
 
@@ -269,6 +376,13 @@ function renderParts() {
         : (p.cat === "धान मशीन" ? "#dcfce7;color:#166534"
         : (p.cat === "बेयरिंग" ? "#f3e8ff;color:#6b21a8"
         : (p.cat === "बेल्ट" ? "#fef3c7;color:#92400e" : "#e2e8f0;color:#334155")));
+      var fit = getLatestFitInfo(p.id);
+      var fitLine = fit
+        ? '<div style="font-size:10px;color:#0369a1;background:#f0f9ff;border:1px solid #bae6fd;border-radius:5px;padding:3px 6px;margin-top:4px;font-weight:700">' +
+            '⏱️ चालू लाइफ (' + fit.machine + '): ' + fit.days + ' दिन • ' + fit.qtl + ' Qtl' +
+            (fit.brand ? (' • 🏷️ ' + fit.brand) : '') +
+          '</div>'
+        : '';
       return '<div class="txi" style="flex-direction:column;align-items:stretch;gap:6px">' +
         '<div class="fl" style="align-items:flex-start">' +
           '<div style="min-width:0">' +
@@ -278,7 +392,7 @@ function renderParts() {
               '<span style="font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:4px;background:' + catBg + '">' + p.cat + '</span>' +
               (p.rate > 0 ? '<span style="font-size:10px;color:#475569;font-weight:700">₹' + p.rate + '/' + p.unit + '</span>' : '') +
               (p.note ? '<span style="font-size:10px;color:#64748b">• ' + p.note + '</span>' : '') +
-            '</div>' +
+            '</div>' + fitLine +
           '</div>' +
           '<div style="text-align:right;flex-shrink:0">' +
             '<div style="font-size:14.5px;font-weight:900;color:' + (isLow ? "#dc2626" : "#15803d") + '">' + p.qty + ' ' + p.unit + '</div>' +
@@ -297,16 +411,19 @@ function renderParts() {
         '</div></div>';
     }).join("");
 
-  // दाएँ कॉलम (eList) में पार्ट्स खरीद व फिटिंग का पूरा इतिहास दिखाएँ
   if (expM === "parts" && $("eList")) {
     $("eList").innerHTML = !D.partsHistory.length
       ? '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:10px">अभी कोई पार्ट खरीद या फिटिंग दर्ज नहीं है</div>'
       : D.partsHistory.slice(0, 35).map(function (h) {
         var isIn = h.type === "in";
+        var lifeTag = (!isIn && h.prevLifeDays !== null && h.prevLifeDays !== undefined)
+          ? '<br><span style="font-size:9.5px;color:#15803d;font-weight:800">⏱️ पिछला' + (h.prevBrand ? ' (' + h.prevBrand + ')' : '') + ' चला: ' + h.prevLifeDays + ' दिन | ' + (h.prevLifeQtl || 0) + ' Qtl</span>'
+          : '';
         return '<div class="txi"><div><strong>' + (isIn ? "🛒 " : "🔧 ") + h.partName + (h.partSize ? " (" + h.partSize + ")" : "") + '</strong> ' +
-          '<span style="font-size:9.5px;background:' + (isIn ? "#dcfce7;color:#166534" : "#dbeafe;color:#1e40af") + ';padding:1px 5px;border-radius:4px;font-weight:800">' + (isIn ? "खरीद" : h.machine) + '</span><br>' +
+          '<span style="font-size:9.5px;background:' + (isIn ? "#dcfce7;color:#166534" : "#dbeafe;color:#1e40af") + ';padding:1px 5px;border-radius:4px;font-weight:800">' + (isIn ? "खरीद" : h.machine) + '</span>' +
+          (h.brand ? ' <span style="font-size:9.5px;background:#fef3c7;color:#92400e;padding:1px 4px;border-radius:4px;font-weight:800">🏷️ ' + h.brand + '</span>' : '') + '<br>' +
           '<span style="font-size:10px;color:#64748b">' + (h.dateDisplay || h.dateISO) + ' | ' + (isIn ? "+" : "-") + h.qty + ' ' + (h.unit || "पीस") +
-          (h.amt > 0 ? " | ₹" + h.amt : "") + (h.note ? " | " + h.note : "") + '</span></div>' +
+          (h.amt > 0 ? " | ₹" + h.amt : "") + (h.note ? " | " + h.note : "") + '</span>' + lifeTag + '</div>' +
           '<button type="button" class="ib id" onclick="delPartHist(\'' + h.id + '\')">🗑️</button></div>';
       }).join("");
   }
