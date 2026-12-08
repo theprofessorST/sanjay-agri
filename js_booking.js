@@ -1,5 +1,5 @@
 /* =========================================================
- * js_booking.js — बुकिंग, आज कौन सी मशीन ले जानी है, क्रम व QR रिक्वेस्ट
+ * js_booking.js — बुकिंग, आज कौन सी मशीन ले जानी है, खेत GPS पिन व QR रिक्वेस्ट
  * ========================================================= */
 
 function bkWorkBadge(wt) {
@@ -45,13 +45,18 @@ function setBkMode(m) {
   $('bBkNew').className = m === 'new' ? 'tbtn act' : 'tbtn';
   $('bxBkOld').style.display = m === 'select' ? 'block' : 'none';
   $('bxBkNew').style.display = m === 'new' ? 'block' : 'none';
-  if (m === 'select') onBkCustChg(); else $('bkQty').value = "";
+  if (m === 'select') onBkCustChg();
+  else {
+    $('bkQty').value = "";
+    if ($('bkGps')) $('bkGps').value = "";
+  }
 }
 
 function onBkCustChg() {
   var c = D.customers.find(function(x) { return x.id === $('sBkCust').value; });
   $('bkQty').value = (c && c.paddyQty) ? c.paddyQty : "";
   if (c && c.paddyUnit) $('bkUnit').value = c.paddyUnit;
+  if ($('bkGps')) $('bkGps').value = (c && c.gps) ? c.gps : "";
 }
 
 function mvBk(id, dir) {
@@ -71,23 +76,29 @@ function addBooking() {
   var pq = isKutai ? $('bkQty').value.trim() : "";
   var pu = $('bkUnit').value || "कुंतल";
   var mcEst = !isKutai && $('bkMcEst') ? $('bkMcEst').value.trim() : "";
+  var gps = $('bkGps') ? $('bkGps').value.trim() : "";
   var tm = $('bkTm').value || "09:00", c = null;
 
   if (bkMode === 'new') {
     var nm = $('bkN').value.trim();
     if (!nm) { alertBox("ग्राहक का नाम लिखें।", "⚠️"); return; }
-    c = { id: "CUST-" + Date.now(), name: nm, phone: $('bkP').value.trim() || "-", village: $('bkV').value.trim() || "-", paddyQty: pq, paddyUnit: pu, currentBalance: 0, promiseDate: "" };
+    c = {
+      id: "CUST-" + Date.now(), name: nm, phone: $('bkP').value.trim() || "-",
+      village: $('bkV').value.trim() || "-", paddyQty: pq, paddyUnit: pu,
+      currentBalance: 0, promiseDate: "", gps: gps
+    };
     D.customers.push(c); updCustDD();
   } else {
     c = D.customers.find(function(x) { return x.id === $('sBkCust').value; }) || D.customers[0];
     if (pq && c) { c.paddyQty = pq; c.paddyUnit = pu; }
+    if (gps && c && c.id !== "CUST-CASH") c.gps = gps;
   }
 
   var tr = +$('bkTr').value || 1, inf = dispISO(fDateISO), ex = sortBk(fDateISO);
   D.bookings.push({
     id: "BK-" + Date.now(), dateISO: fDateISO, dateDisplay: inf.s, dayName: inf.day,
     order: ex.length + 1, timeRaw: tm, timeDisplay: tm12(tm),
-    workType: wt, workEst: mcEst,
+    workType: wt, workEst: mcEst, gps: gps || (c && c.gps) || "",
     custId: c.id, custName: c.name, custPhone: c.phone, custVillage: c.village,
     paddyQty: isKutai ? (pq || c.paddyQty || "") : "", paddyUnit: pu || c.paddyUnit || "कुंतल",
     tractorId: tr, tractorName: tr === 1 ? D.settings.t1Model : D.settings.t2Model,
@@ -96,8 +107,8 @@ function addBooking() {
   });
 
   saveLoc(); updVilFil();
-  ['bkN', 'bkP', 'bkV', 'bkQty', 'bkEst', 'bkNt', 'bkMcEst'].forEach(function(k) { if ($(k)) $(k).value = ""; });
-  setBkMode('select'); renderBookings(); refDash();
+  ['bkN', 'bkP', 'bkV', 'bkQty', 'bkEst', 'bkNt', 'bkMcEst', 'bkGps'].forEach(function(k) { if ($(k)) $(k).value = ""; });
+  setBkMode('select'); renderBookings(); renderCusts(); refDash();
   toast("✅ #" + (ex.length + 1) + " " + c.name + " (" + wt + ") बुक!");
   if (navigator.onLine) syncCloud(true);
 }
@@ -123,18 +134,24 @@ function bkWa(b) {
   return (pc.length >= 10 ? "https://api.whatsapp.com/send?phone=91" + pc + "&text=" : "https://api.whatsapp.com/send?text=") + encodeURIComponent(msg);
 }
 
+function getBkGps(b) {
+  if (b.gps) return b.gps;
+  var c = D.customers.find(function(x) { return x.id === b.custId; });
+  return (c && c.gps) ? c.gps : "";
+}
+
 function appReq(id) {
   var r = D.bookingRequests.find(function(x) { return x.id === id; }); if (!r) return;
   var c = D.customers.find(function(x) { return x.name === r.custName && x.phone === r.custPhone; });
   if (!c) {
-    c = { id: "CUST-" + Date.now(), name: r.custName, phone: r.custPhone || "-", village: r.custVillage || "-", paddyQty: r.paddyQty || "", paddyUnit: r.paddyUnit || "कुंतल", currentBalance: 0, promiseDate: "" };
+    c = { id: "CUST-" + Date.now(), name: r.custName, phone: r.custPhone || "-", village: r.custVillage || "-", paddyQty: r.paddyQty || "", paddyUnit: r.paddyUnit || "कुंतल", currentBalance: 0, promiseDate: "", gps: "" };
     D.customers.push(c);
   }
   var iso = r.dateISO || offISO(0), inf = dispISO(iso), l = sortBk(iso);
   D.bookings.push({
     id: "BK-" + Date.now(), dateISO: iso, dateDisplay: inf.s, dayName: inf.day,
     order: l.length + 1, timeRaw: r.timeRaw || "09:00", timeDisplay: tm12(r.timeRaw || "09:00"),
-    workType: r.workType || "धान कुटाई", workEst: "",
+    workType: r.workType || "धान कुटाई", workEst: "", gps: c.gps || "",
     custId: c.id, custName: c.name, custPhone: c.phone, custVillage: c.village,
     paddyQty: r.paddyQty || "", paddyUnit: r.paddyUnit || "कुंतल",
     tractorId: 1, tractorName: D.settings.t1Model, estTeena: 0, note: r.note || "", status: "PENDING"
@@ -159,7 +176,7 @@ function rejReq(id) {
 function startBk(id) {
   var b = D.bookings.find(function(x) { return x.id === id; }); if (!b) return;
   if (!D.customers.some(function(c) { return c.id === b.custId; })) {
-    D.customers.push({ id: b.custId || ("CUST-" + Date.now()), name: b.custName, phone: b.custPhone || "-", village: b.custVillage || "-", paddyQty: b.paddyQty || "", paddyUnit: b.paddyUnit || "कुंतल", currentBalance: 0, promiseDate: "" });
+    D.customers.push({ id: b.custId || ("CUST-" + Date.now()), name: b.custName, phone: b.custPhone || "-", village: b.custVillage || "-", paddyQty: b.paddyQty || "", paddyUnit: b.paddyUnit || "कुंतल", currentBalance: 0, promiseDate: "", gps: b.gps || "" });
     updCustDD();
   }
 
@@ -237,6 +254,7 @@ function renderBookings() {
       var pt = isKutai ? pTxt(b.paddyQty, b.paddyUnit) : (b.workEst || "");
       var btnBg = isKutai ? '#16a34a' : '#7c3aed';
       var btnLbl = isKutai ? '▶ कुटाई' : '▶ मशीन';
+      var gpsBtn = (typeof gpsBtnHtml === 'function') ? gpsBtnHtml(getBkGps(b)) : '';
       return '<div class="bkc ' + (dn ? 'done' : '') + '"><div style="min-width:0"><div style="font-size:13px;font-weight:900"><span class="prbdg">#' + (b.order || i + 1) + '</span>' + b.custName +
         (b.custVillage && b.custVillage !== '-' ? ' <span style="font-size:10px;background:#e2e8f0;padding:1px 5px;border-radius:4px">' + b.custVillage + '</span>' : '') +
         '</div><div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">' + bkWorkBadge(wt) +
@@ -245,6 +263,7 @@ function renderBookings() {
         '</div><div style="font-size:10px;color:#475569;margin-top:2px">🚜 ' + (b.tractorName || 'T-1') + (isKutai && b.estTeena > 0 ? ' | ~' + b.estTeena + ' टीना' : '') + (b.note ? ' | ' + b.note : '') + '</div></div>' +
         '<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><div style="display:flex;gap:4px;align-items:center">' +
         (dn ? '<span style="font-size:11px;font-weight:900;color:#16a34a">✓ पूर्ण</span>' : '<button type="button" class="bsm" style="background:' + btnBg + '" onclick="startBk(\'' + b.id + '\')">' + btnLbl + '</button>') +
+        gpsBtn +
         '<a href="' + bkWa(b) + '" target="_blank" class="ib iw">💬</a></div>' +
         (role === 'owner' ? '<div style="display:flex;gap:3px">' +
           (i > 0 ? '<button type="button" class="bmv" onclick="mvBk(\'' + b.id + '\',-1)">⬆️</button>' : '') +
@@ -269,12 +288,14 @@ function renderBookings() {
       its.map(function(b, i) {
         var dn = b.status === "DONE", wt = b.workType || "धान कुटाई", isKutai = wt === "धान कुटाई";
         var pt = isKutai ? pTxt(b.paddyQty, b.paddyUnit) : (b.workEst || "");
+        var gpsBtn = (typeof gpsBtnHtml === 'function') ? gpsBtnHtml(getBkGps(b)) : '';
         return '<div class="bkc ' + (dn ? 'done' : '') + '"><div><span class="prbdg">#' + (b.order || i + 1) + '</span><strong>' + b.custName + '</strong> ' +
           bkWorkBadge(wt) + ' ' + (b.timeDisplay ? '<span class="tbdg">⏰ ' + b.timeDisplay + '</span>' : '') +
           (pt ? ' <span class="pbdg">' + (isKutai ? '🌾 ' : '📐 ') + pt + '</span>' : '') +
           '<br><span style="font-size:10px;color:#64748b">🚜 ' + (b.tractorName || 'T-1') + (b.note ? ' | ' + b.note : '') + '</span></div>' +
           '<div style="display:flex;gap:4px;align-items:center">' +
           (dn ? '<span style="color:#16a34a;font-weight:900">✓</span>' : '<button type="button" class="bsm" style="background:' + (isKutai ? '#16a34a' : '#7c3aed') + '" onclick="startBk(\'' + b.id + '\')">▶</button>') +
+          gpsBtn +
           '<a href="' + bkWa(b) + '" target="_blank" class="ib iw">💬</a>' +
           (role === 'owner' ? '<button type="button" class="bsm" style="background:#fee2e2;color:#dc2626" onclick="delBk(\'' + b.id + '\')">🗑️</button>' : '') +
           '</div></div>';
