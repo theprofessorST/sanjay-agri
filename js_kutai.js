@@ -1,5 +1,5 @@
 /* =========================================================
- * js_kutai.js — धान कुटाई, छूट (Discount), स्प्लिट पेमेंट व बिल
+ * js_kutai.js — धान कुटाई, ऑटो 1-बार दैनिक फिक्स हाजिरी, छूट व बिल
  * ========================================================= */
 
 function selTr(i) {
@@ -80,7 +80,7 @@ function onKgRt() {
 function slotW(sl, qt) {
   var w = D.workers.find(function(x) { return x.id === $('sW' + sl).value; });
   if (!w) return { w: null, r: 0, c: 0, t: "" };
-  if (w.payType === 'fixed') return { w: w, r: 0, c: 0, t: w.name.split(" ")[0] + ": फिक्स" };
+  if (w.payType === 'fixed') return { w: w, r: 0, c: 0, t: w.name.split(" ")[0] + ": फिक्स (₹" + (w.fixedRate || 0) + "/" + (w.fixedPeriod || "दिन") + ")" };
   var r = role === 'staff' ? (+w.rate || 0) : (+$('iWR' + sl).value || 0);
   var c = rnd(qt * r);
   return { w: w, r: r, c: c, t: w.name.split(" ")[0] + ": ₹" + c };
@@ -119,8 +119,9 @@ function recalc() {
   if (ch > 0) {
     $('bxQr').style.display = 'block';
     $('bAutoUpi').innerText = "✓ पूरा शुल्क (₹" + ch + ") UPI में भरें";
-    $('imgQr').src = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" +
-      encodeURIComponent("upi://pay?pa=" + encodeURIComponent(D.settings.upiId.trim()) + "&pn=" + encodeURIComponent(D.settings.shopName) + "&am=" + ch + "&cu=INR");
+    var upiData = "upi://pay?pa=" + encodeURIComponent((D.settings.upiId || "").trim()) +
+      "&pn=" + encodeURIComponent(D.settings.shopName || "") + "&am=" + ch + "&cu=INR";
+    $('imgQr').src = (typeof makeQrUrl === 'function') ? makeQrUrl(upiData, 180) : ("https://quickchart.io/qr?size=180&text=" + encodeURIComponent(upiData));
   } else {
     $('bxQr').style.display = 'none';
   }
@@ -254,7 +255,7 @@ function saveEntry() {
     c = {
       id: "CUST-" + Date.now(), name: nm, phone: $('ncP').value.trim() || "-",
       village: $('ncV').value.trim() || "-", paddyQty: $('ncQ').value.trim(),
-      paddyUnit: $('ncU').value, currentBalance: 0, promiseDate: ""
+      paddyUnit: $('ncU').value, currentBalance: 0, promiseDate: "", gps: "", dueSinceISO: ""
     };
     D.customers.push(c);
   } else {
@@ -264,6 +265,10 @@ function saveEntry() {
   var s1 = slotW(1, qt), s2 = slotW(2, qt), wn = [], tlr = 0, tlc = 0;
   [s1, s2].forEach(function(s, i) {
     if (!s.w) return;
+    // दैनिक फिक्स सदस्य की उस दिन की मजदूरी 1 ही बार जुड़ेगी (10 काम करने पर भी सिर्फ 1 बार)
+    if (typeof ensureDailyFixedWageOnce === 'function') {
+      ensureDailyFixedWageOnce(s.w, iso, ds);
+    }
     var pn = (i === 0 && s2.w) ? " + " + s2.w.name : ((i === 1 && s1.w) ? " + " + s1.w.name : "");
     if (s.w.payType !== 'fixed') {
       wn.push(s.w.name + " (₹" + s.r + ")");
@@ -287,7 +292,8 @@ function saveEntry() {
   var od = +c.currentBalance || 0;
   var fb = rnd(od + ch - pd);
   c.currentBalance = fb;
-  if (fb <= 0) c.promiseDate = "";
+  if (fb > 0 && !c.dueSinceISO) c.dueSinceISO = iso;
+  if (fb <= 0) { c.promiseDate = ""; c.dueSinceISO = ""; }
 
   if (actBkId) {
     var bk = D.bookings.find(function(x) { return x.id === actBkId; });
@@ -315,7 +321,9 @@ function saveEntry() {
 
   ['ncN', 'ncP', 'ncV', 'ncQ'].forEach(function(k) { $(k).value = ""; });
   $('bxQr').style.display = 'none';
-  cancelEditTx(); setCMode('select'); updCustDD(); updVilFil(); renderBookings(); renderWList(); refDash();
+  cancelEditTx(); setCMode('select'); updCustDD(); updVilFil(); renderBookings(); renderWList();
+  if (typeof renderAttendance === 'function') renderAttendance();
+  refDash();
   showBill(tx);
 
   if (navigator.onLine) syncCloud(true);
