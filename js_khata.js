@@ -1,5 +1,5 @@
 /* =========================================================
- * js_khata.js — टीम/ड्राइवर, दैनिक हाजिरी, ग्राहक GPS, पासबुक डिलीट व उधार उम्र (30+/60+/90+ दिन)
+ * js_khata.js — 1 दिन = 1 फिक्स मजदूरी लॉक, पासबुक डिलीट व उधार उम्र
  * ========================================================= */
 
 // --- टीम / ड्राइवर मॉड्यूल ---
@@ -58,6 +58,37 @@ function onWChg(sl) {
     lb.innerText = 'दर ' + sl + ' (₹/Qtl) ' + (lk ? '🔒' : '✏️');
   }
   recalc();
+}
+
+// दैनिक फिक्स सदस्य के लिए 1 तारीख में अधिकतम 1 ही बार फिक्स राशि जोड़ने का सुरक्षित नियम
+function ensureDailyFixedWageOnce(w, iso, ds) {
+  if (!w || w.payType === 'quintal' || w.fixedPeriod !== 'दिन' || !(+w.fixedRate > 0)) return false;
+  if (!Array.isArray(D.attendance)) D.attendance = [];
+  var targetISO = iso || offISO(0);
+
+  // यदि इस तारीख की हाजिरी (पूरा/आधा/छुट्टी) या दैनिक फिक्स पहले से दर्ज है, तो दोबारा न जोड़ें
+  var hasAtt = D.attendance.some(function(a) { return a.dateISO === targetISO && a.workerId === w.id; });
+  var hasDailyFix = D.workerLedger.some(function(l) {
+    return l.workerId === w.id && l.dateISO === targetISO && l.type === 'fixed' && !l.mcId;
+  });
+  if (hasAtt || hasDailyFix) return false;
+
+  var disp = ds || dispISO(targetISO).s;
+  var amt = +w.fixedRate || 0;
+  D.attendance.unshift({
+    id: "ATT-" + targetISO + "-" + w.id,
+    dateISO: targetISO, dateDisplay: disp,
+    workerId: w.id, workerName: w.name,
+    status: "P", credit: amt
+  });
+  D.workerLedger.push({
+    id: "WL-ATT-" + targetISO + "-" + w.id,
+    dateISO: targetISO, dateDisplay: disp,
+    workerId: w.id, workerName: w.name,
+    type: "fixed", quintal: 0, rate: amt, credit: amt, debit: 0,
+    note: "दैनिक फिक्स मजदूरी (पूरा दिन)"
+  });
+  return true;
 }
 
 function saveWorker() {
@@ -137,11 +168,34 @@ function cfmWAct() {
   var iso = $('waDt').value || offISO(0), amt = +$('waAmt').value, nt = $('waNt').value.trim(), pm = $('waMd').value || "नकद";
   if (!w || amt <= 0) { alertBox("सही राशि भरें।", "⚠️"); return; }
 
+  var ds = dispISO(iso).s;
+
+  // दैनिक फिक्स सदस्य के लिए एक ही तारीख में दोबारा फिक्स जुड़ने से रोकें
+  if (actTp === 'fix' && w.fixedPeriod === 'दिन') {
+    var alreadyDaily = D.workerLedger.some(function(l) {
+      return l.workerId === w.id && l.dateISO === iso && l.type === 'fixed' && !l.mcId;
+    });
+    if (alreadyDaily) {
+      wAct.id = null;
+      hide('waModal');
+      alertBox('"' + w.name + '" की ' + ds + ' की दैनिक फिक्स मजदूरी पहले से दर्ज है!\n\n1 दिन में केवल 1 ही बार फिक्स पैसा जुड़ेगा। पूरा/आधा/छुट्टी बदलने के लिए ऊपर दैनिक हाजिरी शीट इस्तेमाल करें।', "🔒");
+      return;
+    }
+  }
+
   wAct.id = null;
   hide('waModal');
 
-  var ds = dispISO(iso).s, ts = Date.now(), wlId = "WL-" + ts;
+  var ts = Date.now(), wlId = "WL-" + ts;
   if (actTp === 'fix') {
+    if (w.fixedPeriod === 'दिन') {
+      wlId = "WL-ATT-" + iso + "-" + w.id;
+      if (!Array.isArray(D.attendance)) D.attendance = [];
+      var attObj = { id: "ATT-" + iso + "-" + w.id, dateISO: iso, dateDisplay: ds, workerId: w.id, workerName: w.name, status: "P", credit: amt };
+      var aIdx = D.attendance.findIndex(function(a) { return a.dateISO === iso && a.workerId === w.id; });
+      if (aIdx !== -1) D.attendance[aIdx] = attObj;
+      else D.attendance.unshift(attObj);
+    }
     D.workerLedger.push({ id: wlId, dateISO: iso, dateDisplay: ds, workerId: w.id, workerName: w.name, type: "fixed", quintal: 0, rate: amt, credit: amt, debit: 0, note: nt || "फिक्स" });
     toast("✅ ₹" + amt + " फिक्स जुड़ा");
   } else {
@@ -149,7 +203,9 @@ function cfmWAct() {
     D.expenses.unshift({ id: "EXP-" + ts, wlId: wlId, dateISO: iso, date: ds, timestamp: ts, tractorId: 0, tractorName: "टीम", cat: "टीम भुगतान", payMode: pm, amt: amt, litre: 0, note: w.name + " (" + (nt || "भुगतान") + ")" });
     toast("✅ ₹" + amt + " भुगतान दर्ज");
   }
-  normW(); saveLoc(); renderWList(); renderExp(); refDash();
+  normW(); saveLoc(); renderWList();
+  if (typeof renderAttendance === 'function') renderAttendance();
+  renderExp(); refDash();
   if (navigator.onLine) syncCloud(true);
 }
 
@@ -244,7 +300,6 @@ function getCustDueAgeDays(c) {
       rem = rnd(rem - charges[i].amt);
       if (rem <= 0) break;
     }
-    // यदि शुरुआती बकाया अभी भी बचा है और dueSinceISO पुराना है
     if (rem > 0 && c.dueSinceISO && c.dueSinceISO < oldestISO) {
       oldestISO = c.dueSinceISO;
     }
@@ -452,7 +507,6 @@ function renderCusts() {
     return true;
   });
 
-  // बकाया या उम्र फ़िल्टर चुनने पर सबसे पुराने बकायेदार ऊपर आएँगे
   if (cFil !== 'all') {
     enriched.sort(function(a, b) {
       return (b.age - a.age) || ((+b.c.currentBalance || 0) - (+a.c.currentBalance || 0));
