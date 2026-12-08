@@ -1,5 +1,5 @@
 /* =========================================================
- * js_reports.js — डैशबोर्ड, पार्ट्स टैब लिंकिंग, ड्रम स्टॉक व मुनाफा ग्राफ़
+ * js_reports.js — डैशबोर्ड, पार्ट्स, बुकिंग एडिट शॉर्टकट व मुनाफा ग्राफ़
  * ========================================================= */
 
 function refDash() {
@@ -22,7 +22,7 @@ function refDash() {
     $('promList').innerHTML = dueProm.map(function(c) {
       var ph = (c.phone || "").replace(/\D/g, ""), hp = ph.length >= 10;
       var dtTag = c.promiseDate === td ? "आज" : dispISO(c.promiseDate).s;
-      var wa = hp ? "[https://api.whatsapp.com/send?phone=91](https://api.whatsapp.com/send?phone=91)" + ph + "&text=" + encodeURIComponent("🌾 *" + s.shopName + "*\nनमस्ते " + c.name + " जी, आज बकाया ₹" + c.currentBalance + " जमा करने की वादा तारीख है। कृपया हिसाब चुकता करें। धन्यवाद! 🙏") : "#";
+      var wa = hp ? "https://api.whatsapp.com/send?phone=91" + ph + "&text=" + encodeURIComponent("🌾 *" + s.shopName + "*\nनमस्ते " + c.name + " जी, आज बकाया ₹" + c.currentBalance + " जमा करने की वादा तारीख है। कृपया हिसाब चुकता करें। धन्यवाद! 🙏") : "#";
       return '<div class="frow"><div style="min-width:0"><strong>' + c.name + '</strong>' +
         (c.village && c.village !== '-' ? ' (' + c.village + ')' : '') +
         '<br><span style="font-size:10px;color:#c2410c">वादा: ' + dtTag + ' | बाकी: <strong>₹' + c.currentBalance + '</strong></span></div>' +
@@ -34,7 +34,7 @@ function refDash() {
     $('promBox').style.display = 'none';
   }
 
-  var tb = sortBk(td).filter(function(b) { return b.status !== "DONE"; });
+  var tb = sortBk(td).filter(function(b) { return b.status !== "DONE" && b.status !== "CANCELLED"; });
   if (tb.length) {
     var ti = dispISO(td);
     $('dBkCard').style.display = 'block';
@@ -42,10 +42,12 @@ function refDash() {
     $('dBkList').innerHTML = tb.map(function(b, i) {
       var wt = b.workType || "धान कुटाई", isKutai = wt === "धान कुटाई";
       var gpsBtn = (typeof gpsBtnHtml === 'function' && typeof getBkGps === 'function') ? gpsBtnHtml(getBkGps(b)) : '';
+      var edBtn = (role === 'owner' && typeof editBk === 'function')
+        ? '<button type="button" class="ib ie" onclick="editBk(\'' + b.id + '\')" title="समय/ट्रैक्टर बदलें">✏️</button>' : '';
       return '<div class="fl" style="background:#fff;padding:5px 7px;border-radius:6px;margin-bottom:4px;font-size:12px">' +
         '<span><span class="prbdg">#' + (b.order || i + 1) + '</span><strong>' + b.custName + '</strong> ' +
         bkWorkBadge(wt) + ' ' + (b.timeDisplay ? '<span class="tbdg">⏰ ' + b.timeDisplay + '</span>' : '') + '</span>' +
-        '<div style="display:flex;gap:4px;align-items:center">' + gpsBtn +
+        '<div style="display:flex;gap:4px;align-items:center">' + edBtn + gpsBtn +
         '<button type="button" class="bsm" style="background:' + (isKutai ? '#16a34a' : '#7c3aed') + '" onclick="startBk(\'' + b.id + '\')">' + (isKutai ? '▶ कुटाई' : '▶ मशीन') + '</button></div></div>';
     }).join("");
   } else {
@@ -126,7 +128,6 @@ function refDash() {
   $('dPmpDue').innerText = "₹" + pmpBal;
   $('dPmpDue').style.color = pmpBal > 0 ? "#dc2626" : "#16a34a";
 
-  // होम पर स्पेयर पार्ट्स कम-स्टॉक स्टेटस
   if ($('dPtLow')) {
     var lowPt = 0, totPt = (D.parts || []).length;
     (D.parts || []).forEach(function(p) {
@@ -209,7 +210,7 @@ function sendEveningWaReport() {
     "✅ *शाम को लेने वाला शुद्ध कैश: ₹" + Math.round(ci - co) + "*";
 
   var ownerPh = (D.teamContacts[0] && D.teamContacts[0].phone) ? D.teamContacts[0].phone.replace(/\D/g, "") : "";
-  var url = (ownerPh.length >= 10 ? "[https://api.whatsapp.com/send?phone=91](https://api.whatsapp.com/send?phone=91)" + ownerPh + "&text=" : "[https://api.whatsapp.com/send?text=](https://api.whatsapp.com/send?text=)") + encodeURIComponent(msg);
+  var url = (ownerPh.length >= 10 ? "https://api.whatsapp.com/send?phone=91" + ownerPh + "&text=" : "https://api.whatsapp.com/send?text=") + encodeURIComponent(msg);
   window.open(url, "_blank");
 }
 
