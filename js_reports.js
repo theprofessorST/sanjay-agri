@@ -1,5 +1,5 @@
 /* =========================================================
- * js_reports.js — डैशबोर्ड, पंप खाता, शाम WhatsApp रिपोर्ट व सीज़न रिपोर्ट
+ * js_reports.js — डैशबोर्ड, पार्ट्स टैब लिंकिंग, ड्रम स्टॉक व मुनाफा ग्राफ़
  * ========================================================= */
 
 function refDash() {
@@ -22,7 +22,7 @@ function refDash() {
     $('promList').innerHTML = dueProm.map(function(c) {
       var ph = (c.phone || "").replace(/\D/g, ""), hp = ph.length >= 10;
       var dtTag = c.promiseDate === td ? "आज" : dispISO(c.promiseDate).s;
-      var wa = hp ? "https://api.whatsapp.com/send?phone=91" + ph + "&text=" + encodeURIComponent("🌾 *" + s.shopName + "*\nनमस्ते " + c.name + " जी, आज बकाया ₹" + c.currentBalance + " जमा करने की वादा तारीख है। कृपया हिसाब चुकता करें। धन्यवाद! 🙏") : "#";
+      var wa = hp ? "[https://api.whatsapp.com/send?phone=91](https://api.whatsapp.com/send?phone=91)" + ph + "&text=" + encodeURIComponent("🌾 *" + s.shopName + "*\nनमस्ते " + c.name + " जी, आज बकाया ₹" + c.currentBalance + " जमा करने की वादा तारीख है। कृपया हिसाब चुकता करें। धन्यवाद! 🙏") : "#";
       return '<div class="frow"><div style="min-width:0"><strong>' + c.name + '</strong>' +
         (c.village && c.village !== '-' ? ' (' + c.village + ')' : '') +
         '<br><span style="font-size:10px;color:#c2410c">वादा: ' + dtTag + ' | बाकी: <strong>₹' + c.currentBalance + '</strong></span></div>' +
@@ -41,10 +41,12 @@ function refDash() {
     $('dBkTitle').innerHTML = "📅 आज की बुकिंग: " + ti.s + " (" + ti.day + ") — " + tb.length + " ग्राहक";
     $('dBkList').innerHTML = tb.map(function(b, i) {
       var wt = b.workType || "धान कुटाई", isKutai = wt === "धान कुटाई";
+      var gpsBtn = (typeof gpsBtnHtml === 'function' && typeof getBkGps === 'function') ? gpsBtnHtml(getBkGps(b)) : '';
       return '<div class="fl" style="background:#fff;padding:5px 7px;border-radius:6px;margin-bottom:4px;font-size:12px">' +
         '<span><span class="prbdg">#' + (b.order || i + 1) + '</span><strong>' + b.custName + '</strong> ' +
         bkWorkBadge(wt) + ' ' + (b.timeDisplay ? '<span class="tbdg">⏰ ' + b.timeDisplay + '</span>' : '') + '</span>' +
-        '<button type="button" class="bsm" style="background:' + (isKutai ? '#16a34a' : '#7c3aed') + '" onclick="startBk(\'' + b.id + '\')">' + (isKutai ? '▶ कुटाई' : '▶ मशीन') + '</button></div>';
+        '<div style="display:flex;gap:4px;align-items:center">' + gpsBtn +
+        '<button type="button" class="bsm" style="background:' + (isKutai ? '#16a34a' : '#7c3aed') + '" onclick="startBk(\'' + b.id + '\')">' + (isKutai ? '▶ कुटाई' : '▶ मशीन') + '</button></div></div>';
     }).join("");
   } else {
     $('dBkCard').style.display = 'none';
@@ -124,6 +126,16 @@ function refDash() {
   $('dPmpDue').innerText = "₹" + pmpBal;
   $('dPmpDue').style.color = pmpBal > 0 ? "#dc2626" : "#16a34a";
 
+  // होम पर स्पेयर पार्ट्स कम-स्टॉक स्टेटस
+  if ($('dPtLow')) {
+    var lowPt = 0, totPt = (D.parts || []).length;
+    (D.parts || []).forEach(function(p) {
+      if ((+p.minQty || 0) > 0 && (+p.qty || 0) <= (+p.minQty || 0)) lowPt++;
+    });
+    $('dPtLow').innerText = lowPt > 0 ? ("⚠️ " + lowPt + " पार्ट्स कम स्टॉक (" + totPt + " कुल)") : ("✅ सभी " + totPt + " पार्ट्स ठीक");
+    $('dPtLow').style.color = lowPt > 0 ? "#dc2626" : "#15803d";
+  }
+
   var cd = 0;
   D.customers.forEach(function(c) { if (+c.currentBalance > 0) cd += +c.currentBalance; });
   $('dTotDue').innerText = "₹" + rnd(cd);
@@ -180,6 +192,7 @@ function sendEveningWaReport() {
     if (recISO(pl) === td && pl.payMode === "नकद" && (+pl.debit || 0) > 0) co += +pl.debit || 0;
   });
 
+  var drumLine = (typeof getDrumStock === 'function') ? ("\n🛢️ बचा ड्रम डीजल: " + getDrumStock().rem + " L") : "";
   var msg = "📊 *" + s.shopName + " — दैनिक शाम रिपोर्ट*\n" +
     "📅 दिनांक: " + di.s + " (" + di.day + ")\n" +
     "--------------------\n" +
@@ -188,7 +201,7 @@ function sendEveningWaReport() {
     "🚜 " + s.t1Model + ": कुल ₹" + Math.round(t1e) + " (" + t1q.toFixed(2) + " Qtl)\n" +
     "🚜 " + s.t2Model + ": कुल ₹" + Math.round(t2e) + " (" + t2q.toFixed(2) + " Qtl)\n" +
     (oi > 0 ? "💰 अन्य कमाई: ₹" + Math.round(oi) + "\n" : "") +
-    "⛽ आज डीजल: " + dl.toFixed(1) + " L (₹" + Math.round(da) + ")\n" +
+    "⛽ आज डीजल: " + dl.toFixed(1) + " L (₹" + Math.round(da) + ")" + drumLine + "\n" +
     "--------------------\n" +
     "💵 आज नकद प्राप्त: ₹" + Math.round(ci) + "\n" +
     "📱 आज UPI प्राप्त: ₹" + Math.round(ui) + "\n" +
@@ -196,7 +209,7 @@ function sendEveningWaReport() {
     "✅ *शाम को लेने वाला शुद्ध कैश: ₹" + Math.round(ci - co) + "*";
 
   var ownerPh = (D.teamContacts[0] && D.teamContacts[0].phone) ? D.teamContacts[0].phone.replace(/\D/g, "") : "";
-  var url = (ownerPh.length >= 10 ? "https://api.whatsapp.com/send?phone=91" + ownerPh + "&text=" : "https://api.whatsapp.com/send?text=") + encodeURIComponent(msg);
+  var url = (ownerPh.length >= 10 ? "[https://api.whatsapp.com/send?phone=91](https://api.whatsapp.com/send?phone=91)" + ownerPh + "&text=" : "[https://api.whatsapp.com/send?text=](https://api.whatsapp.com/send?text=)") + encodeURIComponent(msg);
   window.open(url, "_blank");
 }
 
@@ -204,11 +217,18 @@ function setExpM(m) {
   expM = m;
   $('bExpM').className = m === 'exp' ? 'tbtn act' : 'tbtn';
   $('bPmpM').className = m === 'pump' ? 'tbtn act' : 'tbtn';
+  if ($('bPrtM')) $('bPrtM').className = m === 'parts' ? 'tbtn act' : 'tbtn';
   $('bIncM').className = m === 'inc' ? 'tbtn act' : 'tbtn';
+
   $('pExp').style.display = m === 'exp' ? 'block' : 'none';
   $('pPump').style.display = m === 'pump' ? 'block' : 'none';
+  if ($('pParts')) $('pParts').style.display = m === 'parts' ? 'block' : 'none';
   $('pInc').style.display = m === 'inc' ? 'block' : 'none';
-  $('eListT').innerText = m === 'exp' ? 'हालिया खर्च व डीजल' : (m === 'pump' ? 'पेट्रोल पंप उधार व भुगतान लेजर' : 'हालिया अन्य कमाई (भूसी आदि)');
+
+  $('eListT').innerText = m === 'exp' ? 'हालिया खर्च व डीजल'
+    : (m === 'pump' ? 'पेट्रोल पंप उधार व भुगतान लेजर'
+    : (m === 'parts' ? 'पार्ट्स खरीद व मशीन फिटिंग इतिहास' : 'हालिया अन्य कमाई (भूसी आदि)'));
+
   if (m === 'pump') {
     if (!$('pmpDt').value) $('pmpDt').value = offISO(0);
     if (!$('pmpNm').value) $('pmpNm').value = D.settings.defaultPumpName || "पेट्रोल पंप";
@@ -220,7 +240,11 @@ function togLtr() { $('bxLtr').style.display = $('eCat').value === "डीजल
 
 function saveExp() {
   var tr = +$('eTr').value || 0, pm = $('ePm').value, ct = $('eCat').value;
-  var am = +$('eAmt').value, lt = +$('eLtr').value || 0, nt = $('eNt').value.trim();
+  var am = +$('eAmt').value || 0, lt = +$('eLtr').value || 0, nt = $('eNt').value.trim();
+
+  if (pm === "ड्रम स्टॉक" && ct === "डीजल" && lt > 0 && am <= 0 && typeof getDrumStock === 'function') {
+    am = Math.round(lt * getDrumStock().avgRate);
+  }
   if (am <= 0) { alertBox("खर्च राशि भरें।", "⚠️"); return; }
 
   var iso = offISO(0), ds = dispISO(iso).s, ts = Date.now();
@@ -239,8 +263,10 @@ function saveExp() {
 
   saveLoc();
   ['eAmt', 'eLtr', 'eNt'].forEach(function(k) { $(k).value = ""; });
-  renderExp(); refDash();
-  toast(pm === "पंप उधार" ? "✅ खर्च व पंप उधार दोनों में सेव!" : "✅ खर्च सेव!");
+  renderExp();
+  if (typeof renderDrumStock === 'function') renderDrumStock();
+  refDash();
+  toast(pm === "ड्रम स्टॉक" ? "✅ ड्रम स्टॉक से डीजल घट गया!" : (pm === "पंप उधार" ? "✅ खर्च व पंप उधार दोनों में सेव!" : "✅ खर्च सेव!"));
   if (navigator.onLine) syncCloud(true);
 }
 
@@ -285,8 +311,10 @@ function savePumpEntry() {
 
   saveLoc();
   ['pmpLtr', 'pmpRt', 'pmpAmt', 'pmpNt'].forEach(function(k) { $(k).value = ""; });
-  renderExp(); refDash();
-  toast(tp === 'buy' ? "✅ पंप डीजल एंट्री सेव!" : "✅ पंप भुगतान दर्ज!");
+  renderExp();
+  if (typeof renderDrumStock === 'function') renderDrumStock();
+  refDash();
+  toast(tp === 'buy' ? "✅ पंप डीजल व ड्रम स्टॉक में जुड़ा!" : "✅ पंप भुगतान दर्ज!");
   if (navigator.onLine) syncCloud(true);
 }
 
@@ -309,12 +337,21 @@ function delEI(id, mode) {
     if (mode === 'inc') D.otherIncomes = D.otherIncomes.filter(function(x) { return x.id !== id; });
     else if (mode === 'pump') D.pumpLedger = D.pumpLedger.filter(function(x) { return x.id !== id; });
     else D.expenses = D.expenses.filter(function(x) { return x.id !== id; });
-    saveLoc(); renderExp(); refDash();
+    saveLoc(); renderExp();
+    if (typeof renderDrumStock === 'function') renderDrumStock();
+    refDash();
     if (navigator.onLine) syncCloud(true);
   });
 }
 
 function renderExp() {
+  if (typeof renderDrumStock === 'function') renderDrumStock();
+
+  if (expM === 'parts') {
+    if (typeof renderParts === 'function') renderParts();
+    return;
+  }
+
   if (expM === 'pump') {
     var ps = getPumpSummary();
     $('pmpTotL').innerText = ps.totL + " L";
@@ -426,4 +463,6 @@ function renderRep() {
     $('rT' + k + 'A').innerText = (o.q > 0 && o.dl > 0) ? (o.dl / o.q).toFixed(2) + " L/Qtl" : "0 L/Qtl";
     $('rT' + k + 'Net').innerText = "₹" + Math.round(o.e - o.da - o.o);
   });
+
+  if (typeof renderMachineProfitChart === 'function') renderMachineProfitChart();
 }
