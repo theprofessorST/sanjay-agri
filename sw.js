@@ -1,7 +1,7 @@
 /**
- * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v5 + Booking Edit & Cancel)
+ * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v6 + Safe Team Default)
  */
-const CACHE_NAME = "sanjay-agri-v5";
+const CACHE_NAME = "sanjay-agri-v6";
 const ASSETS = [
   "./",
   "./index.html",
