@@ -1,5 +1,5 @@
 /* =========================================================
- * js_core.js — मुख्य स्टेट, सिंक डायग्नोस्टिक, पार्ट्स व प्रो फीचर हुक्स
+ * js_core.js — मुख्य स्टेट, सिंक, पार्ट्स व 100% लोकल QR जनरेटर
  * ========================================================= */
 
 var $ = function(id) { return document.getElementById(id); };
@@ -84,6 +84,68 @@ function ansCf(ok) { hide('cfModal'); if (ok && cfCb) { var f = cfCb; cfCb = nul
 function toast(m) { var t = $('toast'); t.innerText = m; t.style.display = 'block'; setTimeout(function() { t.style.display = 'none'; }, 2800); }
 function rnd(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 
+// --- 100% लोकल QR जनरेटर (कभी टूटेगा नहीं, QuickChart ऑटो बैकअप सहित) ---
+function makeQrUrl(text, size) {
+  var sz = size || 220;
+  if (!text) return "";
+  try {
+    if (typeof window.qrcode === "function") {
+      if (window.qrcode.stringToBytesFuncs && window.qrcode.stringToBytesFuncs["UTF-8"]) {
+        window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs["UTF-8"];
+      }
+      var qr = window.qrcode(0, "M");
+      qr.addData(text);
+      qr.make();
+      var count = qr.getModuleCount();
+      var pad = 12;
+      var cell = Math.max(2, Math.floor((sz - pad * 2) / count));
+      var dim = count * cell + pad * 2;
+      var cv = document.createElement("canvas");
+      cv.width = dim; cv.height = dim;
+      var ctx = cv.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, dim, dim);
+      ctx.fillStyle = "#000000";
+      for (var r = 0; r < count; r++) {
+        for (var c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) {
+            ctx.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+          }
+        }
+      }
+      return cv.toDataURL("image/png");
+    }
+  } catch (e) {}
+  return "https://quickchart.io/qr?size=" + sz + "&margin=2&text=" + encodeURIComponent(text);
+}
+
+function patchLocalUpiQrs() {
+  if (typeof recalc === "function" && !recalc._qrPatched) {
+    var _origRecalc = recalc;
+    recalc = function() {
+      _origRecalc();
+      if ($('imgQr') && calcChg > 0) {
+        var u = "upi://pay?pa=" + encodeURIComponent((D.settings.upiId || "").trim()) +
+          "&pn=" + encodeURIComponent(D.settings.shopName || "") + "&am=" + calcChg + "&cu=INR";
+        $('imgQr').src = makeQrUrl(u, 180);
+      }
+    };
+    recalc._qrPatched = true;
+  }
+  if (typeof mcRecalc === "function" && !mcRecalc._qrPatched) {
+    var _origMcRecalc = mcRecalc;
+    mcRecalc = function() {
+      _origMcRecalc();
+      if ($('mcImgQr') && mcCalcNet > 0) {
+        var u = "upi://pay?pa=" + encodeURIComponent((D.settings.upiId || "").trim()) +
+          "&pn=" + encodeURIComponent(D.settings.shopName || "") + "&am=" + mcCalcNet + "&cu=INR";
+        $('mcImgQr').src = makeQrUrl(u, 180);
+      }
+    };
+    mcRecalc._qrPatched = true;
+  }
+}
+
 function offISO(n) {
   var d = new Date();
   d.setDate(d.getDate() + n);
@@ -153,6 +215,7 @@ function normW() {
 function saveLoc() { store.set(KEY, JSON.stringify(D)); }
 
 function init() {
+  patchLocalUpiQrs();
   var raw = store.get(KEY);
   if (raw) {
     try {
@@ -425,7 +488,7 @@ function renderTm() {
     return '<div class="txi" style="padding:7px 0"><div><strong>' + m.name + '</strong> ' +
       (m.role ? '<span style="font-size:9px;background:#e0f2fe;color:#0369a1;padding:1px 5px;border-radius:4px">' + m.role + '</span>' : '') +
       '<br><span style="font-size:11px;color:#475569">📱 ' + m.phone + '</span></div><div style="display:flex;gap:4px">' +
-      (pc.length >= 10 ? '<a href="tel:' + pc + '" class="ib ic">📞</a><a href="[https://api.whatsapp.com/send?phone=91](https://api.whatsapp.com/send?phone=91)' + pc + '" target="_blank" class="ib iw">💬</a>' : '') +
+      (pc.length >= 10 ? '<a href="tel:' + pc + '" class="ib ic">📞</a><a href="https://api.whatsapp.com/send?phone=91' + pc + '" target="_blank" class="ib iw">💬</a>' : '') +
       (role === 'owner' ? '<button type="button" class="ib ie" onclick="editTm(\'' + m.id + '\')">✏️</button><button type="button" class="ib id" onclick="delTm(\'' + m.id + '\')">🗑️</button>' : '') +
       '</div></div>';
   }).join("");
@@ -511,7 +574,7 @@ function getBookQrUrl() {
 function updBookQr() {
   var u = getBookQrUrl();
   if (u) {
-    $('imgBkQr').src = "[https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=](https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=)" + encodeURIComponent(u);
+    $('imgBkQr').src = makeQrUrl(u, 180);
     $('lBkQr').innerText = u;
   } else {
     $('imgBkQr').removeAttribute("src");
@@ -523,7 +586,7 @@ function openQrPoster() {
   var u = getBookQrUrl();
   if (!u) { alertBox("पहले ऊपर अपना वेब ऐप लिंक डालें।", "⚠️"); return; }
   $('pstShop').innerText = D.settings.shopName || "संजय एग्रीकल्चर वर्क्स";
-  $('pstQr').src = "[https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=](https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=)" + encodeURIComponent(u);
+  $('pstQr').src = makeQrUrl(u, 300);
   var ownerPh = (D.teamContacts[0] && D.teamContacts[0].phone) ? D.teamContacts[0].phone : "";
   $('pstPhone').innerText = ownerPh ? ("📞 संपर्क: " + ownerPh) : "";
   show('posterModal');
