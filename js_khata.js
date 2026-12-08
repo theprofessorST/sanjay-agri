@@ -1,5 +1,5 @@
 /* =========================================================
- * js_khata.js — टीम/ड्राइवर, ग्राहक खाता, वादा तारीख व एकीकृत पासबुक
+ * js_khata.js — टीम/ड्राइवर, दैनिक हाजिरी सिंक, ग्राहक GPS व एकीकृत पासबुक
  * ========================================================= */
 
 // --- टीम / ड्राइवर मॉड्यूल ---
@@ -78,7 +78,9 @@ function saveWorker() {
     D.workers.push({ id: "W-" + Date.now(), name: n, phone: ph, payType: tp, rate: qr, fixedRate: fr, fixedPeriod: fp, totalQuintal: 0, totalEarned: 0, totalPaid: 0 });
     cancelEditW(); toast("✅ नया सदस्य जुड़ा!");
   }
-  saveLoc(); updWDD(); onWChg(1); onWChg(2); renderWList(); refDash();
+  saveLoc(); updWDD(); onWChg(1); onWChg(2); renderWList();
+  if (typeof renderAttendance === 'function') renderAttendance();
+  refDash();
   if (navigator.onLine) syncCloud(true);
 }
 
@@ -102,7 +104,9 @@ function delW(id) {
   var w = D.workers.find(function(x) { return x.id === id; }); if (!w) return;
   confirmBox('"' + w.name + '" को हटाएँ?', function() {
     D.workers = D.workers.filter(function(x) { return x.id !== id; });
-    saveLoc(); updWDD(); onWChg(1); onWChg(2); renderWList(); refDash();
+    saveLoc(); updWDD(); onWChg(1); onWChg(2); renderWList();
+    if (typeof renderAttendance === 'function') renderAttendance();
+    refDash();
     if (navigator.onLine) syncCloud(true);
   });
 }
@@ -166,7 +170,7 @@ function renderWList() {
     }).join("");
 }
 
-// --- ग्राहक खाता व वसूली की वादा तारीख ---
+// --- ग्राहक खाता, खेत GPS व वसूली की वादा तारीख ---
 function openDueCustomers() { setCFil('due'); switchTab('customers'); }
 function setCFil(m) {
   cFil = m;
@@ -196,6 +200,7 @@ function editC(id) {
   edCId = id; $('cEBan').style.display = 'flex'; $('cTitle').innerText = '✏️ ग्राहक एडिट'; $('bSaveC').innerText = '💾 सेव करें';
   $('cN').value = c.name; $('cP').value = c.phone !== '-' ? c.phone : ''; $('cV').value = c.village !== '-' ? c.village : '';
   $('cQ').value = c.paddyQty || ''; $('cU').value = c.paddyUnit || 'कुंतल';
+  if ($('cGps')) $('cGps').value = c.gps || '';
   $('cD').value = c.currentBalance || 0; $('cProm').value = c.promiseDate || '';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -203,7 +208,7 @@ function editC(id) {
 function cancelEditC() {
   edCId = null; $('cEBan').style.display = 'none';
   $('cTitle').innerText = '➕ नया ग्राहक जोड़ें'; $('bSaveC').innerText = 'ग्राहक सेव करें';
-  ['cN', 'cP', 'cV', 'cQ', 'cD', 'cProm'].forEach(function(k) { $(k).value = ""; });
+  ['cN', 'cP', 'cV', 'cQ', 'cGps', 'cD', 'cProm'].forEach(function(k) { if ($(k)) $(k).value = ""; });
 }
 
 function delC(id) {
@@ -219,15 +224,28 @@ function delC(id) {
 function saveCustomer() {
   var n = $('cN').value.trim(), ph = $('cP').value.trim() || "-", v = $('cV').value.trim() || "-";
   var q = $('cQ').value.trim(), u = $('cU').value, d = +$('cD').value || 0, pr = $('cProm').value || "";
+  var gps = $('cGps') ? $('cGps').value.trim() : "";
   if (!n) { alertBox("ग्राहक का नाम भरें।", "⚠️"); return; }
 
   if (edCId) {
     var c = D.customers.find(function(x) { return x.id === edCId; });
-    if (c) { c.name = n; c.phone = ph; c.village = v; c.paddyQty = q; c.paddyUnit = u; c.currentBalance = d; c.promiseDate = d > 0 ? pr : ""; }
-    D.bookings.forEach(function(b) { if (b.custId === edCId) { b.custName = n; b.custPhone = ph; b.custVillage = v; if (q) { b.paddyQty = q; b.paddyUnit = u; } } });
+    if (c) {
+      c.name = n; c.phone = ph; c.village = v; c.paddyQty = q; c.paddyUnit = u;
+      c.gps = gps; c.currentBalance = d; c.promiseDate = d > 0 ? pr : "";
+    }
+    D.bookings.forEach(function(b) {
+      if (b.custId === edCId) {
+        b.custName = n; b.custPhone = ph; b.custVillage = v;
+        if (q) { b.paddyQty = q; b.paddyUnit = u; }
+        if (gps) b.gps = gps;
+      }
+    });
     cancelEditC(); toast("✅ ग्राहक अपडेट!");
   } else {
-    D.customers.push({ id: "CUST-" + Date.now(), name: n, phone: ph, village: v, paddyQty: q, paddyUnit: u, currentBalance: d, promiseDate: d > 0 ? pr : "" });
+    D.customers.push({
+      id: "CUST-" + Date.now(), name: n, phone: ph, village: v, paddyQty: q, paddyUnit: u,
+      gps: gps, currentBalance: d, promiseDate: d > 0 ? pr : ""
+    });
     cancelEditC(); toast("✅ नया ग्राहक जुड़ा!");
   }
   saveLoc(); updCustDD(); updVilFil(); renderCusts(); renderBookings(); refDash();
@@ -302,6 +320,7 @@ function renderCusts() {
     : l.map(function(c) {
       var ph = (c.phone || "").replace(/\D/g, ""), hp = ph.length >= 10, pt = pTxt(c.paddyQty, c.paddyUnit);
       var promTxt = (c.promiseDate && +c.currentBalance > 0) ? dispISO(c.promiseDate).s : "";
+      var gpsBtn = (typeof gpsBtnHtml === 'function') ? gpsBtnHtml(c.gps) : '';
       var wa = hp ? "https://api.whatsapp.com/send?phone=91" + ph + "&text=" + encodeURIComponent("🌾 *" + D.settings.shopName + "*\nनमस्ते " + c.name + " जी, आपका कुल बकाया ₹" + c.currentBalance + " है। धन्यवाद! 🙏") : "#";
       return '<div class="txi" style="flex-direction:column;align-items:stretch;gap:6px"><div class="fl" style="align-items:flex-start">' +
         '<div><strong>' + c.name + '</strong>' + (c.village !== '-' ? ' <span style="font-size:10px;background:#e2e8f0;padding:1px 5px;border-radius:4px">' + c.village + '</span>' : '') +
@@ -313,6 +332,7 @@ function renderCusts() {
         '<button type="button" class="bsm" style="background:#0f172a" onclick="openCPB(\'' + c.id + '\')">📋 पासबुक</button>' +
         '<button type="button" class="bsm" style="background:#16a34a" onclick="openCPay(\'' + c.id + '\')">₹ जमा</button></div>' +
         '<div style="display:flex;gap:4px">' +
+        gpsBtn +
         (+c.currentBalance > 0 ? '<button type="button" class="ib ip" onclick="openPromModal(\'' + c.id + '\')" title="वादा तारीख">🔔</button>' : '') +
         '<button type="button" class="ib ie" onclick="editC(\'' + c.id + '\')">✏️</button>' +
         (c.id !== 'CUST-CASH' ? '<button type="button" class="ib id" onclick="delC(\'' + c.id + '\')">🗑️</button>' : '') +
@@ -340,7 +360,7 @@ function openWPB(id) {
     ? '<tr><td colspan="5" style="text-align:center;padding:10px">कोई एंट्री नहीं</td></tr>'
     : es.map(function(e) {
       var cr = +e.credit || 0, dr = +e.debit || 0; s1 += cr; s2 += dr; sq += +e.quintal || 0; rb = rnd(rb + cr - dr);
-      var tp = e.type === 'payment' ? '💸 भुगतान' : (e.type === 'fixed' ? '🚜 फिक्स/मशीन' : '🌾 कुटाई');
+      var tp = e.type === 'payment' ? '💸 भुगतान' : (e.type === 'fixed' ? '🚜 फिक्स/हाजिरी' : '🌾 कुटाई');
       return '<tr><td style="white-space:nowrap;font-weight:700">' + (e.dateDisplay || e.dateISO) + '</td><td><strong>' + tp + '</strong>' +
         (e.quintal > 0 ? ' (' + (+e.quintal).toFixed(2) + ' Qtl @ ₹' + e.rate + ')' : '') +
         (e.note ? '<br><span style="font-size:9.5px;color:#64748b">' + e.note + '</span>' : '') + '</td>' +
