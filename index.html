@@ -133,6 +133,14 @@
           <button type="button" class="dbtn" onclick="openPumpTab()" style="background:#ca8a04;color:#fff">पंप / ड्रम →</button>
         </div>
 
+        <div class="card fl" id="dPtCard" style="background:#eff6ff;border-color:#93c5fd;padding:9px 12px">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#1e40af">🔧 स्पेयर पार्ट्स, बेयरिंग व बेल्ट</div>
+            <div style="font-size:12.5px;font-weight:900;color:#0f172a" id="dPtLow">स्टॉक जाँचें</div>
+          </div>
+          <button type="button" class="dbtn" onclick="openPartsTab()" style="background:#2563eb;color:#fff">पार्ट्स स्टॉक →</button>
+        </div>
+
         <div class="duec">
           <div>
             <div style="font-size:11px;opacity:.9">सभी ग्राहकों का कुल बकाया</div>
@@ -218,7 +226,6 @@
             <div class="fg"><label class="lbl">📝 नोट / खेत पता</label><input id="bkNt" class="inp" placeholder="उदा. खलिहान / नहर पर"></div>
           </div>
 
-          <!-- खेत की GPS लोकेशन -->
           <div class="fg">
             <label class="lbl">📍 खेत / खलिहान GPS लोकेशन (वैकल्पिक)</label>
             <div class="qrow">
@@ -537,18 +544,20 @@
     </div>
   </div>
 
-  <!-- 6. डीजल ड्रम लाइव स्टॉक, पंप उधार खाता व अन्य कमाई -->
+  <!-- 6. डीजल ड्रम स्टॉक, पंप उधार, स्पेयर पार्ट्स व अन्य कमाई -->
   <div id="tabExpenses" style="display:none">
     <div id="drumStockBox" class="pmp-box" style="margin-bottom:11px"></div>
 
     <div class="desk-grid-2">
       <div class="card">
-        <div class="g3" style="margin-bottom:10px">
-          <button type="button" id="bExpM" class="tbtn act" onclick="setExpM('exp')">⛽ डीजल/खर्च</button>
-          <button type="button" id="bPmpM" class="tbtn" onclick="setExpM('pump')">🛢️ पंप उधार</button>
-          <button type="button" id="bIncM" class="tbtn" onclick="setExpM('inc')">💰 अन्य कमाई</button>
+        <div class="g4" style="margin-bottom:10px">
+          <button type="button" id="bExpM" class="tbtn act" onclick="setExpM('exp')" style="padding:7px 2px;font-size:10.5px">⛽ डीजल</button>
+          <button type="button" id="bPmpM" class="tbtn" onclick="setExpM('pump')" style="padding:7px 2px;font-size:10.5px">🛢️ पंप</button>
+          <button type="button" id="bPrtM" class="tbtn" onclick="setExpM('parts')" style="padding:7px 2px;font-size:10.5px">🔧 पार्ट्स</button>
+          <button type="button" id="bIncM" class="tbtn" onclick="setExpM('inc')" style="padding:7px 2px;font-size:10.5px">💰 कमाई</button>
         </div>
 
+        <!-- 6A. डीजल व खर्च -->
         <div id="pExp">
           <div class="g2" style="margin-bottom:7px">
             <div><label class="lbl">ट्रैक्टर / मिल</label><select id="eTr" class="inp"><option value="1">ट्रैक्टर 1</option><option value="2">ट्रैक्टर 2</option><option value="0">सामान्य / मिल</option></select></div>
@@ -563,6 +572,7 @@
           <button type="button" class="btn b-red" onclick="saveExp()">खर्च व डीजल सेव करें</button>
         </div>
 
+        <!-- 6B. पंप उधार खाता -->
         <div id="pPump" style="display:none">
           <div class="pmp-box">
             <div style="font-size:11.5px;font-weight:900;color:#854d0e;margin-bottom:5px">🛢️ पेट्रोल पंप उधार सार</div>
@@ -589,6 +599,48 @@
           <button type="button" class="btn b-amb" onclick="savePumpEntry()">✓ पंप खाता एंट्री सेव करें</button>
         </div>
 
+        <!-- 6C. स्पेयर पार्ट्स, बेयरिंग व बेल्ट स्टॉक (100% एडिटेबल) -->
+        <div id="pParts" style="display:none">
+          <div class="fl" style="margin-bottom:8px;flex-wrap:wrap">
+            <span id="ptLowBadge" style="font-size:10.5px;font-weight:900;padding:3px 7px;border-radius:6px;background:#dcfce7;color:#15803d">✅ स्टॉक ठीक</span>
+            <button type="button" class="bsm" style="background:#2563eb;padding:6px 10px" onclick="togglePartForm()">➕ नया पार्ट / बेयरिंग / बेल्ट</button>
+          </div>
+
+          <div id="ptFormBox" style="display:none;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;margin-bottom:10px">
+            <div id="ptEBan" class="eban"><span>✏️ पार्ट एडिट हो रहा है</span><button type="button" onclick="cancelEditPart()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">रद्द</button></div>
+            <div id="ptFormTitle" style="font-size:12.5px;font-weight:900;color:#1e40af;margin-bottom:7px">➕ नया पार्ट / बेयरिंग / बेल्ट जोड़ें</div>
+            <div class="g2" style="margin-bottom:6px">
+              <div><label class="lbl">श्रेणी *</label><select id="ptCat" class="inp" style="padding:7px;font-size:12.5px"><option value="ट्रैक्टर">🚜 ट्रैक्टर</option><option value="धान मशीन">🌾 धान मशीन</option><option value="बेयरिंग">⚙️ बेयरिंग</option><option value="बेल्ट">〰️ बेल्ट</option><option value="अन्य मशीन">🔧 अन्य मशीन</option></select></div>
+              <div><label class="lbl">साइज / नंबर</label><input id="ptSize" class="inp" placeholder="उदा. 6205 / B-56 / 15W40" style="padding:7px;font-size:12.5px"></div>
+            </div>
+            <div class="fg"><label class="lbl">पार्ट का नाम *</label><input id="ptName" class="inp" placeholder="उदा. पॉलिशर रबर / बेयरिंग / रोला / बेल्ट" style="padding:7px;font-size:12.5px"></div>
+            <div class="g3" style="margin-bottom:6px">
+              <div><label class="lbl">स्टॉक मात्रा</label><input type="number" step="0.5" id="ptQty" class="inp" placeholder="0" style="padding:7px;font-size:12.5px"></div>
+              <div><label class="lbl">इकाई</label><select id="ptUnit" class="inp" style="padding:7px;font-size:12.5px"><option value="पीस">पीस</option><option value="सेट">सेट</option><option value="लीटर">लीटर</option><option value="मीटर">मीटर</option><option value="किग्रा">किग्रा</option></select></div>
+              <div><label class="lbl">कम अलर्ट</label><input type="number" id="ptMin" class="inp" placeholder="2" style="padding:7px;font-size:12.5px"></div>
+            </div>
+            <div class="g2" style="margin-bottom:8px">
+              <div><label class="lbl">अनुमानित दर (₹)</label><input type="number" id="ptRate" class="inp" placeholder="0" style="padding:7px;font-size:12.5px"></div>
+              <div><label class="lbl">नोट / विवरण</label><input id="ptNote" class="inp" placeholder="कहाँ लगता है" style="padding:7px;font-size:12.5px"></div>
+            </div>
+            <button type="button" id="bSavePt" class="btn b-grn" onclick="savePart()" style="padding:9px;font-size:12.5px">💾 पार्ट सुरक्षित करें</button>
+          </div>
+
+          <div class="qrow" style="margin-bottom:8px">
+            <input id="ptSrch" class="inp" placeholder="🔍 नाम, बेयरिंग नं या बेल्ट खोजें..." oninput="renderParts()" style="padding:7px;font-size:12px">
+            <select id="ptFilCat" class="inp" onchange="renderParts()" style="padding:7px;font-size:12px">
+              <option value="">सभी श्रेणी</option>
+              <option value="ट्रैक्टर">ट्रैक्टर</option>
+              <option value="धान मशीन">धान मशीन</option>
+              <option value="बेयरिंग">बेयरिंग</option>
+              <option value="बेल्ट">बेल्ट</option>
+              <option value="अन्य मशीन">अन्य मशीन</option>
+            </select>
+          </div>
+          <div id="ptStockList"></div>
+        </div>
+
+        <!-- 6D. अन्य कमाई -->
         <div id="pInc" style="display:none">
           <div class="g2" style="margin-bottom:7px">
             <div><label class="lbl">ट्रैक्टर / मिल</label><select id="inTr" class="inp"><option value="0">सामान्य / मिल</option><option value="1">ट्रैक्टर 1</option><option value="2">ट्रैक्टर 2</option></select></div>
@@ -689,7 +741,7 @@
 
         <div class="card" style="background:#fef2f2;border-color:#fecaca">
           <div style="font-weight:900;font-size:13.5px;color:#991b1b;margin-bottom:3px">📦 सीज़न क्लोज़िंग (नया सीज़न शुरू करें)</div>
-          <div style="font-size:11px;color:#7f1d1d;margin-bottom:8px">पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों, पंप व ड्रम डीजल का शेष अगले सीज़न में आगे बढ़ जाएगा।</div>
+          <div style="font-size:11px;color:#7f1d1d;margin-bottom:8px">पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों, पंप, पार्ट्स व ड्रम डीजल का शेष अगले सीज़न में आगे बढ़ जाएगा।</div>
           <input id="sClsN" class="inp" placeholder="सीज़न नाम (उदा. खरीफ_2026)" style="margin-bottom:8px">
           <button type="button" class="btn" style="background:#b91c1c;font-size:13px" onclick="closeSeason()">📦 सीज़न क्लोज़ करें व नया शुरू करें</button>
         </div>
@@ -709,6 +761,33 @@
   <button type="button" class="ni" id="navExpenses" onclick="navClk('expenses')"><span class="nic">⛽</span>डीजल</button>
   <button type="button" class="ni" id="navSettings" onclick="navClk('settings')"><span class="nic">⚙️</span>सेटिंग</button>
 </nav>
+
+<!-- PARTS ACTION MODAL (BUY / FIT TO MACHINE) -->
+<div id="partActModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;margin-bottom:3px" id="paTtl">पार्ट्स अपडेट</div>
+  <div style="font-size:11.5px;color:#64748b;margin-bottom:9px" id="paSub"></div>
+  <div class="g2" style="margin-bottom:8px">
+    <div><label class="lbl">📅 तारीख *</label><input type="date" id="paDt" class="inp" style="font-weight:800"></div>
+    <div><label class="lbl">मात्रा *</label><input type="number" step="0.5" id="paQty" class="inp" oninput="recalcPartActAmt()" style="font-size:16px;font-weight:900;color:#2563eb"></div>
+  </div>
+
+  <div id="paInWrap">
+    <div class="g2" style="margin-bottom:8px">
+      <div><label class="lbl">कुल खरीद राशि (₹)</label><input type="number" id="paAmt" class="inp" placeholder="0" style="font-weight:900;color:#16a34a"></div>
+      <div><label class="lbl">माध्यम</label><select id="paPm" class="inp"><option value="नकद">💵 नकद</option><option value="UPI">📱 UPI</option><option value="उधार">उधार</option></select></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#334155;margin-bottom:9px;cursor:pointer">
+      <input type="checkbox" id="paAddExp" checked style="width:16px;height:16px"> इस खरीद को आज के खर्च (मरम्मत) में भी जोड़ें
+    </label>
+  </div>
+
+  <div id="paUseWrap" style="display:none">
+    <div class="fg"><label class="lbl">किस मशीन / ट्रैक्टर में लगाया? *</label><select id="paMach" class="inp" style="font-weight:800"></select></div>
+  </div>
+
+  <div class="fg"><label class="lbl">नोट / दुकान का नाम (वैकल्पिक)</label><input id="paNt" class="inp" placeholder="उदा. नया रबर बदला / गुप्ता हार्डवेयर"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('partActModal')">रद्द</button><button type="button" class="btn" id="paBtn" onclick="cfmPartAct()" style="padding:9px;font-size:13px">✓ सेव करें</button></div>
+</div></div>
 
 <!-- TRACTOR HOUR METER MODAL -->
 <div id="hourModal" class="ov"><div class="mbox">
@@ -846,7 +925,7 @@
   </div>
 </div></div>
 
-<!-- BILL / RECEIPT MODAL (PNG PHOTO + WHATSAPP) -->
+<!-- BILL / RECEIPT MODAL -->
 <div id="billModal" class="ov"><div class="mbox" style="text-align:center">
   <div style="font-size:30px;margin-bottom:5px">✅</div>
   <div style="font-weight:800;font-size:15.5px;color:#166534;margin-bottom:3px" id="bmH">हिसाब सुरक्षित हो गया!</div>
@@ -871,7 +950,7 @@
 <!-- CLEAN CUSTOM ALERT & CONFIRM -->
 <div id="alModal" class="ov"><div class="mbox" style="text-align:center;max-width:295px">
   <div id="alIc" style="font-size:28px;margin-bottom:5px">🔒</div>
-  <div id="alMg" style="font-size:13.5px;font-weight:800;margin-bottom:12px;line-height:1.45"></div>
+  <div id="alMg" style="font-size:13.5px;font-weight:800;margin-bottom:12px;line-height:1.45;white-space:pre-line"></div>
   <button type="button" class="btn" onclick="hide('alModal')" style="padding:9px">ठीक है</button>
 </div></div>
 
@@ -891,6 +970,7 @@
 <script src="js_reports.js"></script>
 <script src="js_machines.js"></script>
 <script src="js_pro.js"></script>
+<script src="js_parts.js"></script>
 <script>init();</script>
 </body>
 </html>
