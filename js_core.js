@@ -1,5 +1,5 @@
 /* =========================================================
- * js_core.js — मुख्य स्टेट, सिंक, पार्ट्स व 100% लोकल QR जनरेटर
+ * js_core.js — मुख्य स्टेट, सुरक्षित टीम डिफ़ॉल्ट, लोकल QR व स्मार्ट सूट हुक्स
  * ========================================================= */
 
 var $ = function(id) { return document.getElementById(id); };
@@ -27,7 +27,7 @@ var DEF_WK = [
   { id: "W-2", name: "ठकुरी राम", phone: "8736818816", payType: "quintal", rate: 15, fixedRate: 0, fixedPeriod: "दिन", totalQuintal: 0, totalEarned: 0, totalPaid: 0 }
 ];
 
-var cMode = 'select', bkMode = 'select', trId = 1, calcChg = 0, role = 'owner', lgTp = 'owner', syncing = false;
+var cMode = 'select', bkMode = 'select', trId = 1, calcChg = 0, role = 'staff', lgTp = 'owner', syncing = false;
 var fDateISO = "", actBkId = null, mcActBkId = null, edTxId = null, edCId = null, edTmId = null, edWId = null;
 var cfCb = null, wAct = { id: null, tp: null }, cpCId = null, promCId = null;
 var cFil = 'all', expM = 'exp', repP = 'today';
@@ -52,6 +52,8 @@ var D = {
     machineRates: [],
     openingDrumLitre: 0,
     drumAvgRate: 90,
+    bighaSqFt: 27225,
+    docAlertDays: 15,
     hourMeter: {
       t1: { current: 0, mobil: 0, hydraulic: 0, filter: 0, blade: 0 },
       t2: { current: 0, mobil: 0, hydraulic: 0, filter: 0, blade: 0 },
@@ -74,6 +76,7 @@ var D = {
   pumpLedger: [],
   parts: [],
   partsHistory: [],
+  docs: [],
   otherIncomes: [],
   customerPayments: []
 };
@@ -84,7 +87,6 @@ function ansCf(ok) { hide('cfModal'); if (ok && cfCb) { var f = cfCb; cfCb = nul
 function toast(m) { var t = $('toast'); t.innerText = m; t.style.display = 'block'; setTimeout(function() { t.style.display = 'none'; }, 2800); }
 function rnd(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 
-// --- 100% लोकल QR जनरेटर (कभी टूटेगा नहीं, QuickChart ऑटो बैकअप सहित) ---
 function makeQrUrl(text, size) {
   var sz = size || 220;
   if (!text) return "";
@@ -146,6 +148,72 @@ function patchLocalUpiQrs() {
   }
 }
 
+function getAppBaseLink() {
+  var raw = ($('stUrl') && $('stUrl').value) ? $('stUrl').value.trim() : (D.settings.baseWebUrl || "").trim();
+  if (!raw || raw.indexOf("script.google.com") !== -1) {
+    raw = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, "/");
+  }
+  return raw.replace(/\/index\.html$/i, "/").replace(/\/+$/, "") + "/";
+}
+
+function renderShareAppCard() {
+  var setTab = $('tabSettings');
+  if (!setTab || $('shareAppCard')) return;
+  var grid = setTab.querySelector('.desk-grid-2');
+  var rightCol = grid ? grid.children[1] : setTab;
+  if (!rightCol) return;
+
+  var card = document.createElement('div');
+  card.id = 'shareAppCard';
+  card.className = 'card';
+  card.style.cssText = 'background:#ecfeff;border:1.5px solid #67e8f9';
+  card.innerHTML =
+    '<div style="font-weight:900;font-size:13.5px;color:#0e7490;margin-bottom:4px">📲 टीम व परिवार को ऐप लिंक भेजें</div>' +
+    '<div style="font-size:11px;color:#155e75;margin-bottom:9px;line-height:1.45">' +
+      'हर नए फोन पर ऐप सुरक्षित <strong>👷 टीम मोड</strong> में ही खुलेगा। परिवार के सदस्य को मालिक एक्सेस देने के लिए अलग से अपना <strong>मालिक PIN</strong> बताएँ।' +
+    '</div>' +
+    '<div class="g2" style="margin-bottom:7px">' +
+      '<button type="button" class="btn b-wa" onclick="shareAppLink(\'team\')" style="padding:9px 6px;font-size:11.5px">👷 टीम को भेजें</button>' +
+      '<button type="button" class="btn b-ind" onclick="shareAppLink(\'family\')" style="padding:9px 6px;font-size:11.5px">👨‍👩‍👦 परिवार को भेजें</button>' +
+    '</div>' +
+    '<button type="button" class="tbtn" onclick="copyAppLink()" style="width:100%;padding:7px;font-size:11.5px">📋 टीम ऐप लिंक कॉपी करें</button>';
+
+  rightCol.insertBefore(card, rightCol.firstChild);
+}
+
+function shareAppLink(mode) {
+  var base = getAppBaseLink();
+  var shop = D.settings.shopName || "संजय एग्रीकल्चर वर्क्स";
+  var url = mode === 'team' ? (base + "?mode=team") : base;
+  var msg = "";
+
+  if (mode === 'team') {
+    msg = "🚜 *" + shop + " — टीम ऐप* 🌾\n\n" +
+      "1️⃣ नीचे दिए लिंक को Chrome में खोलें:\n" + url + "\n\n" +
+      "2️⃣ ऊपर तीन डॉट (⋮) ➔ *Add to Home screen / Install app* दबाकर फोन में सेव कर लें।\n\n" +
+      "📌 इसमें आपको रोज़ की बुकिंग, कौन-सी मशीन ले जानी है और कुटाई/मशीन एंट्री की सुविधा मिलेगी।";
+  } else {
+    msg = "🚜 *" + shop + " — प्रबंधन ऐप* 🌾\n\n" +
+      "1️⃣ इस लिंक को Chrome या Safari में खोलकर *Add to Home Screen* कर लें:\n" + url + "\n\n" +
+      "2️⃣ पूरा मालिक खाता खोलने के लिए ऊपर दाईं तरफ *👷 टीम* बटन दबाएँ और *मालिक पासवर्ड* डालें।";
+  }
+
+  window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(msg), "_blank");
+}
+
+function copyAppLink() {
+  var url = getAppBaseLink() + "?mode=team";
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(function() {
+      toast("📋 टीम लिंक कॉपी हो गया!");
+    }).catch(function() {
+      alertBox("यह टीम लिंक कॉपी करें:\n\n" + url, "📋");
+    });
+  } else {
+    alertBox("यह टीम लिंक कॉपी करें:\n\n" + url, "📋");
+  }
+}
+
 function offISO(n) {
   var d = new Date();
   d.setDate(d.getDate() + n);
@@ -190,12 +258,13 @@ function pTxt(q, u) {
 }
 
 function normW() {
-  ['workerLedger', 'attendance', 'otherIncomes', 'customerPayments', 'bookingRequests', 'handledRequestIds', 'pumpLedger', 'machineWorks', 'parts', 'partsHistory'].forEach(function(k) {
+  ['workerLedger', 'attendance', 'otherIncomes', 'customerPayments', 'bookingRequests', 'handledRequestIds', 'pumpLedger', 'machineWorks', 'parts', 'partsHistory', 'docs'].forEach(function(k) {
     if (!Array.isArray(D[k])) D[k] = [];
   });
   if (typeof ensureMachineData === 'function') ensureMachineData();
   if (typeof ensureProData === 'function') ensureProData();
   if (typeof ensurePartsData === 'function') ensurePartsData();
+  if (typeof ensureSuiteData === 'function') ensureSuiteData();
   D.workers.forEach(function(w) {
     if (w.payType === 'fixed' && (w.fixedRate === undefined || w.fixedRate === null)) { w.fixedRate = +w.rate || 0; w.rate = 0; }
     if (w.fixedRate === undefined) w.fixedRate = 0;
@@ -222,8 +291,8 @@ function init() {
       var p = JSON.parse(raw);
       if (p && typeof p === 'object') {
         if (p.settings) D.settings = Object.assign(D.settings, p.settings);
-        ['customers', 'workers', 'workerLedger', 'attendance', 'teamContacts', 'bookings', 'bookingRequests', 'handledRequestIds', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'parts', 'partsHistory', 'otherIncomes', 'customerPayments'].forEach(function(k) {
-          if (Array.isArray(p[k]) && (p[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts' && k !== 'parts'))) D[k] = p[k];
+        ['customers', 'workers', 'workerLedger', 'attendance', 'teamContacts', 'bookings', 'bookingRequests', 'handledRequestIds', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'parts', 'partsHistory', 'docs', 'otherIncomes', 'customerPayments'].forEach(function(k) {
+          if (Array.isArray(p[k]) && (p[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts' && k !== 'parts' && k !== 'docs'))) D[k] = p[k];
         });
       }
     } catch (e) {}
@@ -232,10 +301,21 @@ function init() {
   if (!D.workers.length) D.workers = DEF_WK.slice();
   normW();
 
-  if (store.get("dhan_kutai_user_role") === 'staff') role = 'staff';
+  var isTeamParam = (window.location.search || "").indexOf("mode=team") !== -1;
+  var savedRole = store.get("dhan_kutai_user_role");
+  if (isTeamParam) {
+    role = 'staff';
+    store.set("dhan_kutai_user_role", "staff");
+  } else if (savedRole === 'owner') {
+    role = 'owner';
+  } else {
+    role = 'staff';
+  }
+
   fDateISO = offISO(0);
 
   loadStUI();
+  renderShareAppCard();
   updCustDD();
   updVilFil();
   updWDD();
@@ -245,6 +325,7 @@ function init() {
   if (typeof mcInitUI === 'function') mcInitUI();
   if (typeof proInit === 'function') proInit();
   if (typeof renderParts === 'function') renderParts();
+  if (typeof suiteInit === 'function') suiteInit();
   applyRole();
   onWChg(1); onWChg(2);
   recalc();
@@ -281,8 +362,8 @@ function loadFromCloud(sil) {
       if (keepGhUrl && (!D.settings.baseWebUrl || D.settings.baseWebUrl.indexOf("script.google.com") !== -1)) {
         D.settings.baseWebUrl = keepGhUrl;
       }
-      ['customers', 'workers', 'workerLedger', 'attendance', 'teamContacts', 'bookings', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'parts', 'partsHistory', 'otherIncomes', 'customerPayments'].forEach(function(k) {
-        if (Array.isArray(d[k]) && (d[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts' && k !== 'parts'))) D[k] = d[k];
+      ['customers', 'workers', 'workerLedger', 'attendance', 'teamContacts', 'bookings', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'parts', 'partsHistory', 'docs', 'otherIncomes', 'customerPayments'].forEach(function(k) {
+        if (Array.isArray(d[k]) && (d[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts' && k !== 'parts' && k !== 'docs'))) D[k] = d[k];
       });
       if (Array.isArray(d.bookingRequests)) {
         D.bookingRequests = d.bookingRequests.filter(function(x) { return D.handledRequestIds.indexOf(x.id) === -1; });
@@ -293,6 +374,7 @@ function loadFromCloud(sil) {
       if (typeof renderDrumStock === 'function') renderDrumStock();
       if (typeof renderAttendance === 'function') renderAttendance();
       if (typeof renderParts === 'function') renderParts();
+      if (typeof renderDocAlerts === 'function') renderDocAlerts();
       if (typeof renderMachineProfitChart === 'function') renderMachineProfitChart();
       refDash(); updBookQr();
       if (!sil) toast("✅ ताज़ा डेटा अपडेट हो गया!");
@@ -365,6 +447,7 @@ function applyRole() {
 
   if ($('kutaiPairBox')) $('kutaiPairBox').style.display = st ? 'none' : '';
   if ($('kutaiLabRow')) $('kutaiLabRow').style.display = st ? 'none' : '';
+  if ($('btnRouteChart')) $('btnRouteChart').style.display = st ? 'none' : 'flex';
 
   $('rNotice').style.display = st ? 'block' : 'none';
   $('rNotice').innerText = '🔒 टीम मोड: दर, 1 टीना वजन और छूट लॉक है';
@@ -398,16 +481,26 @@ function setLgTp(t) {
   lgTp = t;
   $('bLgO').className = t === 'owner' ? 'tbtn act' : 'tbtn';
   $('bLgS').className = t === 'staff' ? 'tbtn act' : 'tbtn';
-  $('lLgP').innerText = t === 'owner' ? 'मालिक पासवर्ड (Default: 9999)' : 'टीम पासवर्ड (Default: 1111)';
+  $('lLgP').innerText = t === 'owner' ? '👑 मालिक पासवर्ड दर्ज करें' : '👷 टीम पासवर्ड दर्ज करें';
 }
 function verLg() {
   var p = $('iLgP').value.trim();
   if (lgTp === 'owner') {
-    if (p === (D.settings.passOwner || '9999')) { role = 'owner'; store.set("dhan_kutai_user_role", "owner"); hide('lgModal'); applyRole(); toast("✅ मालिक मोड चालू"); }
-    else alertBox("गलत मालिक पासवर्ड!", "❌");
+    if (p === String(D.settings.passOwner || '9999')) {
+      role = 'owner';
+      store.set("dhan_kutai_user_role", "owner");
+      hide('lgModal'); applyRole(); toast("✅ मालिक मोड चालू");
+    } else {
+      alertBox("गलत मालिक पासवर्ड!", "❌");
+    }
   } else {
-    if (p === (D.settings.passStaff || '1111')) { role = 'staff'; store.set("dhan_kutai_user_role", "staff"); hide('lgModal'); applyRole(); toast("✅ टीम मोड चालू"); }
-    else alertBox("गलत टीम पासवर्ड!", "❌");
+    if (p === String(D.settings.passStaff || '1111')) {
+      role = 'staff';
+      store.set("dhan_kutai_user_role", "staff");
+      hide('lgModal'); applyRole(); toast("✅ टीम मोड चालू");
+    } else {
+      alertBox("गलत टीम पासवर्ड!", "❌");
+    }
   }
 }
 
@@ -430,14 +523,14 @@ function switchTab(n) {
     if ($('tab' + c)) $('tab' + c).style.display = (t === n) ? 'block' : 'none';
     if ($('nav' + c)) $('nav' + c).className = (t === n) ? 'ni act' : 'ni';
   });
-  if (n === 'dashboard') refDash();
+  if (n === 'dashboard') { refDash(); if (typeof renderDocAlerts === 'function') renderDocAlerts(); }
   if (n === 'booking') { updVilFil(); renderBookings(); }
   if (n === 'machines' && typeof mcInitUI === 'function') mcInitUI();
   if (n === 'labor') { renderWList(); if (typeof renderAttendance === 'function') renderAttendance(); }
   if (n === 'customers') { updVilFil(); renderCusts(); }
   if (n === 'expenses') { renderExp(); if (typeof renderDrumStock === 'function') renderDrumStock(); if (typeof renderParts === 'function') renderParts(); }
   if (n === 'reports') { renderRep(); if (typeof renderMachineProfitChart === 'function') renderMachineProfitChart(); }
-  if (n === 'settings') updBookQr();
+  if (n === 'settings') { renderShareAppCard(); if (typeof renderLocalBackupCard === 'function') renderLocalBackupCard(); updBookQr(); }
 }
 
 function openPumpTab() { switchTab('expenses'); setExpM('pump'); }
@@ -470,6 +563,7 @@ function chkSrv() {
   $('srvList').innerHTML = h;
   $('srvBox').style.display = h ? 'block' : 'none';
   if (typeof renderHourAlerts === 'function') renderHourAlerts();
+  if (typeof renderDocAlerts === 'function') renderDocAlerts();
 }
 
 function mkSrv(i) {
@@ -609,12 +703,12 @@ function printPoster() {
 function closeSeason() {
   if (role !== 'owner') { alertBox("आप एडमिन नहीं हैं।", "🔒"); return; }
   var sn = $('sClsN').value.trim() || ("Season_" + offISO(0));
-  confirmBox('"' + sn + '" सीज़न क्लोज़ करें? पुराना पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों, पंप, पार्ट्स व ड्रम डीजल का शेष अगले सीज़न में आगे बढ़ जाएगा।', function() {
+  confirmBox('"' + sn + '" सीज़न क्लोज़ करें? पुराना पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों, पंप, पार्ट्स, कागज़ात व ड्रम डीजल का शेष अगले सीज़न में आगे बढ़ जाएगा।', function() {
     var reset = function() {
       var carry = [D.customers[0] || { id: "CUST-CASH", name: "नकद ग्राहक", phone: "-", village: "सामान्य", paddyQty: "", paddyUnit: "कुंतल", currentBalance: 0, promiseDate: "", gps: "" }];
       D.customers.forEach(function(c) {
         if (c.id !== "CUST-CASH" && +c.currentBalance > 0) {
-          carry.push({ id: c.id, name: c.name, phone: c.phone, village: c.village, paddyQty: "", paddyUnit: c.paddyUnit || "कुंतल", currentBalance: +c.currentBalance, promiseDate: c.promiseDate || "", gps: c.gps || "" });
+          carry.push({ id: c.id, name: c.name, phone: c.phone, village: c.village, paddyQty: "", paddyUnit: c.paddyUnit || "कुंतल", currentBalance: +c.currentBalance, promiseDate: c.promiseDate || "", gps: c.gps || "", dueSinceISO: c.dueSinceISO || offISO(0) });
         }
       });
 
@@ -640,6 +734,7 @@ function closeSeason() {
       if (typeof renderDrumStock === 'function') renderDrumStock();
       if (typeof renderAttendance === 'function') renderAttendance();
       if (typeof renderParts === 'function') renderParts();
+      if (typeof renderDocAlerts === 'function') renderDocAlerts();
       refDash();
       alertBox("सीज़न सुरक्षित होकर नया सीज़न शुरू हो गया!", "📦");
       if (navigator.onLine) syncCloud(true);
