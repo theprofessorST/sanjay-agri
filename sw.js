@@ -1,7 +1,7 @@
 /**
- * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v3 + Parts Module)
+ * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v5 + Booking Edit & Cancel)
  */
-const CACHE_NAME = "sanjay-agri-v3";
+const CACHE_NAME = "sanjay-agri-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -49,7 +49,8 @@ self.addEventListener("fetch", function (e) {
   if (
     url.indexOf("script.google.com") !== -1 ||
     url.indexOf("googleusercontent.com") !== -1 ||
-    url.indexOf("api.qrserver.com") !== -1
+    url.indexOf("api.qrserver.com") !== -1 ||
+    url.indexOf("quickchart.io") !== -1
   ) {
     return;
   }
