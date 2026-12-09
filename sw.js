@@ -1,7 +1,7 @@
 /**
  * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v11 + 7 Features Force Refresh)
  */
-const CACHE_NAME = "sanjay-agri-v11";
+const CACHE_NAME = "sanjay-agri-v12";
 const ASSETS = [
   "./",
   "./index.html",
