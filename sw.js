@@ -1,11 +1,12 @@
 /**
- * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v11 + 7 Features Force Refresh)
+ * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v13 + Khata Portal, Slip Photo & Sun Mode)
  */
-const CACHE_NAME = "sanjay-agri-v12";
+const CACHE_NAME = "sanjay-agri-v13";
 const ASSETS = [
   "./",
   "./index.html",
   "./book.html",
+  "./khata.html",
   "./style.css",
   "./manifest.json",
   "./config.js",
@@ -18,7 +19,8 @@ const ASSETS = [
   "./js_machines.js",
   "./js_pro.js",
   "./js_parts.js",
-  "./js_suite.js"
+  "./js_suite.js",
+  "./js_addons.js"
 ];
 
 self.addEventListener("install", function (e) {
