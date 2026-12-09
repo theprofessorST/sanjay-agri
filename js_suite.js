@@ -1,5 +1,5 @@
 /* =========================================================
- * js_suite.js — 5 स्मार्ट बिज़नेस फीचर्स का एकीकृत मॉड्यूल:
+ * js_suite.js — 5 स्मार्ट बिज़नेस फीचर्स (ऑटो-स्टार्ट सुरक्षा सहित)
  * 1. सुबह का ड्राइवर रूट-चार्ट (1-क्लिक WhatsApp)
  * 2. खेत नापने का GPS बीघा / कट्ठा / एकड़ कैलकुलेटर
  * 3. ट्रैक्टर कागज़ात, बीमा व ड्राइवर लाइसेंस एक्सपायरी अलर्ट
@@ -11,6 +11,7 @@ var gpsPolyPts = [];
 var gpsCalcResult = { sqFt: 0, bigha: 0, kattha: 0, acre: 0 };
 var edDocId = null;
 var activeVoiceRec = null;
+var activeVoiceBtn = null;
 
 function escSuiteHtml(s) {
   return String(s || "")
@@ -22,28 +23,34 @@ function escSuiteHtml(s) {
 
 function ensureSuiteData() {
   if (!D.settings) D.settings = {};
-  if (!D.settings.bighaSqFt || +D.settings.bighaSqFt < 1000) D.settings.bighaSqFt = 27225; // मानक पक्का बीघा (UP)
+  if (!D.settings.bighaSqFt || +D.settings.bighaSqFt < 1000) D.settings.bighaSqFt = 27225;
   if (!D.settings.docAlertDays || +D.settings.docAlertDays < 1) D.settings.docAlertDays = 15;
-  if (!Array.isArray(D.docs)) {
+  if (!Array.isArray(D.docs)) D.docs = [];
+  if (!D.docs.length && !D.settings._docsSeeded) {
     D.docs = [
       { id: "DOC-1", veh: "ट्रैक्टर 1", docType: "बीमा (Insurance)", number: "", expiryISO: "", note: "" },
       { id: "DOC-2", veh: "ट्रैक्टर 1", docType: "RC / फिटनेस", number: "", expiryISO: "", note: "" },
       { id: "DOC-3", veh: "ट्रैक्टर 2", docType: "बीमा (Insurance)", number: "", expiryISO: "", note: "" },
       { id: "DOC-4", veh: "ड्राइवर", docType: "ड्राइविंग लाइसेंस", number: "", expiryISO: "", note: "" }
     ];
+    D.settings._docsSeeded = true;
   }
 }
 
 function suiteInit() {
+  if (typeof D === "undefined") return;
   ensureSuiteData();
   injectSuiteButtons();
   renderDocAlerts();
   renderLocalBackupCard();
   initVoiceInputs();
+  if ($("btnRouteChart") && typeof role !== "undefined") {
+    $("btnRouteChart").style.display = role === "staff" ? "none" : "flex";
+  }
 }
 
 // =========================================================
-// ऑटो UI बटन इंजेक्शन (ताकि index.html में ज़्यादा बदलाव न हो)
+// ऑटो UI बटन इंजेक्शन
 // =========================================================
 function injectSuiteButtons() {
   // 1. बुकिंग टैब में '📲 ड्राइवर रूट-चार्ट' बटन
@@ -71,7 +78,7 @@ function injectSuiteButtons() {
     mcRatesBtn.parentNode.insertBefore(bBtn, mcRatesBtn);
   }
 
-  // 3. डैशबोर्ड पर कागज़ात अलर्ट बॉक्स व शॉर्टकट बटन
+  // 3. डैशबोर्ड पर कागज़ात अलर्ट बॉक्स
   var srvBox = $("srvBox");
   if (srvBox && !$("docAlertBox")) {
     var dBox = document.createElement("div");
@@ -268,7 +275,7 @@ function ensureBighaModal() {
       '</div>' +
 
       '<div id="bgGpsPane">' +
-        '<div style="font-size:11px;color:#475569;margin-bottom:7px;line-height:1.4">खेत के हर कोने पर जाकर <strong>➕ कोना जोड़ें</strong> दबाएँ (कम से कम 3 कोने)।</div>' +
+        '<div style="font-size:11px;color:#475569;margin-bottom:7px;line-height:1.4">खेत के हर कोने पर जाकर <strong>📍 कोना जोड़ें</strong> दबाएँ (कम से कम 3 कोने)।</div>' +
         '<div class="g2" style="margin-bottom:7px">' +
           '<button type="button" class="btn b-grn" onclick="addGpsCorner()" style="padding:9px;font-size:12px">📍 कोना जोड़ें (GPS)</button>' +
           '<div style="display:flex;gap:5px">' +
@@ -661,7 +668,7 @@ function delDocItem(id) {
 // =========================================================
 function initVoiceInputs() {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return; // अगर ब्राउज़र सपोर्ट न करे तो UI साफ रखें
+  if (!SR) return;
 
   if (!$("vcProStyle")) {
     var st = document.createElement("style");
@@ -703,10 +710,13 @@ function startVoiceFor(inp, btn) {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { toast("⚠️ इस ब्राउज़र में वॉइस टाइपिंग उपलब्ध नहीं है"); return; }
 
+  var sameBtn = (activeVoiceRec && activeVoiceBtn === btn);
   if (activeVoiceRec) {
     try { activeVoiceRec.stop(); } catch (e) {}
     activeVoiceRec = null;
+    activeVoiceBtn = null;
   }
+  if (sameBtn) return;
 
   try {
     var rec = new SR();
@@ -714,6 +724,7 @@ function startVoiceFor(inp, btn) {
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     activeVoiceRec = rec;
+    activeVoiceBtn = btn;
     btn.classList.add("rec");
     btn.innerText = "🔴";
     toast("🎤 बोलिए (हिंदी में)...");
@@ -733,7 +744,10 @@ function startVoiceFor(inp, btn) {
     rec.onend = function () {
       btn.classList.remove("rec");
       btn.innerText = "🎤";
-      if (activeVoiceRec === rec) activeVoiceRec = null;
+      if (activeVoiceRec === rec) {
+        activeVoiceRec = null;
+        activeVoiceBtn = null;
+      }
     };
     rec.start();
   } catch (err) {
@@ -829,3 +843,15 @@ function handleLocalRestoreFile(input) {
   };
   reader.readAsText(file);
 }
+
+// ऑटो-स्टार्ट सुरक्षा: यदि js_core.js से कॉल न भी हुआ हो तो अपने आप चालू हो जाए
+(function autoBootSuite() {
+  var run = function () {
+    try { if (typeof suiteInit === "function") suiteInit(); } catch (e) {}
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { setTimeout(run, 200); });
+  } else {
+    setTimeout(run, 200);
+  }
+})();
