@@ -1,5 +1,5 @@
 /* =========================================================
- * js_khata.js — 1 दिन = 1 फिक्स मजदूरी लॉक, पासबुक डिलीट व उधार उम्र
+ * js_khata.js — सभी पासबुक एंट्री में डिलीट बटन, 1 दिन = 1 फिक्स लॉक व उधार उम्र
  * ========================================================= */
 
 // --- टीम / ड्राइवर मॉड्यूल ---
@@ -60,13 +60,12 @@ function onWChg(sl) {
   recalc();
 }
 
-// दैनिक फिक्स सदस्य के लिए 1 तारीख में अधिकतम 1 ही बार फिक्स राशि जोड़ने का सुरक्षित नियम
+// दैनिक फिक्स सदस्य के लिए 1 तारीख में अधिकतम 1 ही बार फिक्स राशि जोड़ने का नियम
 function ensureDailyFixedWageOnce(w, iso, ds) {
   if (!w || w.payType === 'quintal' || w.fixedPeriod !== 'दिन' || !(+w.fixedRate > 0)) return false;
   if (!Array.isArray(D.attendance)) D.attendance = [];
   var targetISO = iso || offISO(0);
 
-  // यदि इस तारीख की हाजिरी (पूरा/आधा/छुट्टी) या दैनिक फिक्स पहले से दर्ज है, तो दोबारा न जोड़ें
   var hasAtt = D.attendance.some(function(a) { return a.dateISO === targetISO && a.workerId === w.id; });
   var hasDailyFix = D.workerLedger.some(function(l) {
     return l.workerId === w.id && l.dateISO === targetISO && l.type === 'fixed' && !l.mcId;
@@ -170,7 +169,6 @@ function cfmWAct() {
 
   var ds = dispISO(iso).s;
 
-  // दैनिक फिक्स सदस्य के लिए एक ही तारीख में दोबारा फिक्स जुड़ने से रोकें
   if (actTp === 'fix' && w.fixedPeriod === 'दिन') {
     var alreadyDaily = D.workerLedger.some(function(l) {
       return l.workerId === w.id && l.dateISO === iso && l.type === 'fixed' && !l.mcId;
@@ -209,14 +207,23 @@ function cfmWAct() {
   if (navigator.onLine) syncCloud(true);
 }
 
+// टीम पासबुक से किसी भी एंट्री (कुटाई / फिक्स / भुगतान) को हटाना
 function delWLEntry(wlId, wId) {
   if (role !== 'owner') { alertBox("आप एडमिन नहीं हैं।", "🔒"); return; }
   var idx = D.workerLedger.findIndex(function(x) { return x.id === wlId; });
   if (idx === -1) return;
   var e = D.workerLedger[idx];
-  var tpLbl = e.type === 'payment' ? ('₹' + e.debit + ' का भुगतान') : ('₹' + e.credit + ' की फिक्स/हाजिरी एंट्री');
 
-  confirmBox('"' + e.workerName + '" की ' + (e.dateDisplay || e.dateISO) + ' वाली ' + tpLbl + ' हटाएँ? (रोकड़ व खर्च हिसाब भी अपने आप सही हो जाएगा)', function() {
+  var msg = "";
+  if (e.type === 'payment') {
+    msg = '"' + e.workerName + '" की ' + (e.dateDisplay || e.dateISO) + ' वाली ₹' + e.debit + ' की भुगतान एंट्री हटाएँ? (रोकड़ व खर्च हिसाब भी अपने आप सही हो जाएगा)';
+  } else if (e.type === 'fixed') {
+    msg = '"' + e.workerName + '" की ' + (e.dateDisplay || e.dateISO) + ' वाली ₹' + e.credit + ' की फिक्स/हाजिरी एंट्री हटाएँ?';
+  } else {
+    msg = '"' + e.workerName + '" की ' + (e.dateDisplay || e.dateISO) + ' वाली ₹' + (+e.credit || 0) + ' (' + (+e.quintal || 0).toFixed(2) + ' Qtl) की कुटाई पासबुक एंट्री हटाएँ?\n(केवल इस टीम सदस्य की पासबुक से हटेगी, ग्राहक का बिल सुरक्षित रहेगा)';
+  }
+
+  confirmBox(msg, function() {
     D.workerLedger.splice(idx, 1);
 
     if (e.type === 'payment') {
@@ -244,7 +251,7 @@ function delWLEntry(wlId, wId) {
     if (typeof renderAttendance === 'function') renderAttendance();
     renderExp(); refDash();
     openWPB(wId);
-    toast("🗑️ एंट्री हट गई व हिसाब अपडेट हो गया!");
+    toast("🗑️ एंट्री हट गई व पासबुक अपडेट हो गई!");
     if (navigator.onLine) syncCloud(true);
   });
 }
@@ -492,6 +499,53 @@ function delCPayEntry(cpId, cId) {
   });
 }
 
+// ग्राहक पासबुक से किसी भी एंट्री (कुटाई / कृषि मशीन / बकाया जमा) को हटाना
+function delCPBItem(kind, itemId, cId) {
+  if (role !== 'owner') { alertBox("आप एडमिन नहीं हैं।", "🔒"); return; }
+  if (kind === 'cp') { delCPayEntry(itemId, cId); return; }
+
+  if (kind === 'tx') {
+    var tIdx = D.transactions.findIndex(function(x) { return x.id === itemId; });
+    if (tIdx === -1) return;
+    var tx = D.transactions[tIdx];
+    confirmBox('"' + tx.custName + '" की ' + tx.date + ' वाली ₹' + tx.charge + ' की कुटाई एंट्री हटाएँ? (ग्राहक बकाया व टीम पासबुक भी अपने आप सही हो जाएगी)', function() {
+      if (typeof revTx === 'function') revTx(tx);
+      else {
+        var c = D.customers.find(function(x) { return x.id === cId; });
+        if (c) c.currentBalance = rnd((+c.currentBalance || 0) - ((+tx.charge || 0) - (+tx.paid || 0)));
+      }
+      D.transactions.splice(tIdx, 1);
+      saveLoc(); renderWList(); renderCusts(); refDash();
+      openCPB(cId);
+      toast("🗑️ कुटाई एंट्री हट गई व खाते अपडेट हो गए!");
+      if (navigator.onLine) syncCloud(true);
+    });
+    return;
+  }
+
+  if (kind === 'mc') {
+    var mIdx = (D.machineWorks || []).findIndex(function(x) { return x.id === itemId; });
+    if (mIdx === -1) return;
+    var mc = D.machineWorks[mIdx];
+    confirmBox('"' + mc.custName + '" की ' + mc.date + ' वाली ₹' + mc.charge + ' की कृषि मशीन एंट्री हटाएँ? (ग्राहक बकाया भी अपने आप सही हो जाएगा)', function() {
+      if (typeof mcRevWork === 'function') mcRevWork(mc);
+      else {
+        var c = D.customers.find(function(x) { return x.id === cId; });
+        if (c) c.currentBalance = rnd((+c.currentBalance || 0) - ((+mc.charge || 0) - (+mc.paid || 0)));
+        D.workerLedger = D.workerLedger.filter(function(l) { return !(l.mcId && l.mcId === mc.id); });
+        normW();
+      }
+      D.machineWorks.splice(mIdx, 1);
+      saveLoc(); renderWList(); renderCusts();
+      if (typeof mcRenderList === 'function') mcRenderList();
+      refDash();
+      openCPB(cId);
+      toast("🗑️ मशीन एंट्री हट गई व खाते अपडेट हो गए!");
+      if (navigator.onLine) syncCloud(true);
+    });
+  }
+}
+
 function renderCusts() {
   var q = ($('cSrch').value || "").trim().toLowerCase(), vil = $('fCVil').value || "";
   var minAge = cFil === 'd30' ? 30 : (cFil === 'd60' ? 60 : (cFil === 'd90' ? 90 : 0));
@@ -569,13 +623,13 @@ function openWPB(id) {
   var rb = 0, s1 = 0, s2 = 0, sq = 0;
   $('pbTb').innerHTML = !es.length
     ? '<tr><td colspan="' + (isOwn ? 6 : 5) + '" style="text-align:center;padding:10px">कोई एंट्री नहीं</td></tr>'
-    : es.map(function(e) {
+    : es.map(function(e, i) {
+      if (!e.id) e.id = "WL-FIX-" + Date.now() + "-" + i;
       var cr = +e.credit || 0, dr = +e.debit || 0; s1 += cr; s2 += dr; sq += +e.quintal || 0; rb = rnd(rb + cr - dr);
       var tp = e.type === 'payment' ? '💸 भुगतान' : (e.type === 'fixed' ? '🚜 फिक्स/हाजिरी' : '🌾 कुटाई');
-      var canDel = isOwn && (e.type === 'payment' || (e.type === 'fixed' && !e.mcId));
       var delTd = isOwn
         ? '<td class="nopr" style="text-align:center">' +
-            (canDel ? '<button type="button" class="ib id" style="width:23px;height:23px;font-size:11px" onclick="delWLEntry(\'' + e.id + '\',\'' + id + '\')" title="एंट्री हटाएँ">🗑️</button>' : '<span style="color:#cbd5e1">-</span>') +
+            '<button type="button" class="ib id" style="width:23px;height:23px;font-size:11px" onclick="delWLEntry(\'' + e.id + '\',\'' + id + '\')" title="एंट्री हटाएँ">🗑️</button>' +
           '</td>'
         : '';
       return '<tr><td style="white-space:nowrap;font-weight:700">' + (e.dateDisplay || e.dateISO) + '</td><td><strong>' + tp + '</strong>' +
@@ -610,7 +664,7 @@ function openCPB(id) {
     if (t.custId === id || (!t.custId && t.custName === c.name)) {
       var discTag = (+t.discount > 0) ? (" [छूट ₹" + t.discount + "]") : "";
       rs.push({
-        iso: recISO(t), d: t.date, kind: "tx",
+        iso: recISO(t), d: t.date, kind: "tx", itemId: t.id,
         ds: "<strong>🌾 कुटाई</strong> (" + t.teena + " टीना / " + (+t.quintal).toFixed(2) + " Qtl @ ₹" + t.rate + ")" + discTag + (t.note ? "<br><span style='font-size:9.5px;color:#64748b'>" + t.note + "</span>" : ""),
         ch: +t.charge || 0, pd: +t.paid || 0, ts: t.timestamp || 0
       });
@@ -620,7 +674,7 @@ function openCPB(id) {
     if (m.custId === id || (!m.custId && m.custName === c.name)) {
       var dTag = (+m.discount > 0) ? (" [छूट ₹" + m.discount + "]") : "";
       rs.push({
-        iso: recISO(m), d: m.date, kind: "mc",
+        iso: recISO(m), d: m.date, kind: "mc", itemId: m.id,
         ds: "<strong>🚜 " + m.summary + "</strong>" + dTag + (m.note ? "<br><span style='font-size:9.5px;color:#64748b'>" + m.note + "</span>" : ""),
         ch: +m.charge || 0, pd: +m.paid || 0, ts: m.timestamp || 0
       });
@@ -629,7 +683,7 @@ function openCPB(id) {
   D.customerPayments.forEach(function(p) {
     if (p.custId === id) {
       rs.push({
-        iso: p.dateISO, d: p.dateDisplay, kind: "cp", cpId: p.id,
+        iso: p.dateISO, d: p.dateDisplay, kind: "cp", itemId: p.id,
         ds: "<strong>💰 बकाया जमा</strong> (" + p.mode + ")" + (p.note ? "<br><span style='font-size:9.5px;color:#64748b'>" + p.note + "</span>" : ""),
         ch: 0, pd: +p.amount || 0, ts: p.timestamp || 0
       });
@@ -644,7 +698,7 @@ function openCPB(id) {
       sc += r.ch; sp += r.pd; rb = rnd(rb + r.ch - r.pd);
       var delTd = isOwn
         ? '<td class="nopr" style="text-align:center">' +
-            (r.kind === 'cp' && r.cpId ? '<button type="button" class="ib id" style="width:23px;height:23px;font-size:11px" onclick="delCPayEntry(\'' + r.cpId + '\',\'' + id + '\')" title="जमा एंट्री हटाएँ">🗑️</button>' : '<span style="color:#cbd5e1">-</span>') +
+            (r.itemId ? '<button type="button" class="ib id" style="width:23px;height:23px;font-size:11px" onclick="delCPBItem(\'' + r.kind + '\',\'' + r.itemId + '\',\'' + id + '\')" title="एंट्री हटाएँ">🗑️</button>' : '<span style="color:#cbd5e1">-</span>') +
           '</td>'
         : '';
       return '<tr><td style="white-space:nowrap;font-weight:700">' + r.d + '</td><td>' + r.ds + '</td>' +
