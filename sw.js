@@ -1,5 +1,5 @@
 /**
- * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v8 + 7 Pro Suite Features)
+ * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v11 + 7 Features Force Refresh)
  */
 const CACHE_NAME = "sanjay-agri-v11";
 const ASSETS = [
@@ -68,7 +68,7 @@ self.addEventListener("fetch", function (e) {
         return res;
       })
       .catch(function () {
-        return caches.match(req).then(function (cached) {
+        return caches.match(req, { ignoreSearch: true }).then(function (cached) {
           return cached || caches.match("./index.html");
         });
       })
