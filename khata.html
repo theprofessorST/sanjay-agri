@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>किसान ऑनलाइन पासबुक - संजय एग्रीकल्चर वर्क्स</title>
+  <meta name="theme-color" content="#1e3a8a">
+  <link rel="icon" type="image/png" href="https://img.icons8.com/fluency/96/tractor.png">
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    body{background:#f1f5f9;color:#0f172a;min-height:100vh;padding-bottom:28px}
+    .hdr{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:16px 14px;text-align:center;box-shadow:0 4px 12px rgba(30,58,138,.2)}
+    .hdr h1{font-size:18px;font-weight:900;margin-bottom:2px}
+    .hdr p{font-size:12px;opacity:.9}
+    .wrap{max-width:540px;margin:14px auto;padding:0 12px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 6px rgba(15,23,42,.05)}
+    .lbl{display:block;font-size:12px;font-weight:800;color:#334155;margin-bottom:6px}
+    .inp{width:100%;padding:11px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:16px;font-weight:800;outline:none}
+    .inp:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+    .btn{width:100%;padding:12px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-size:14.5px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+    .btn:active{transform:scale(.99)}
+    .b-grn{background:#16a34a}
+    .b-wa{background:#25d366}
+    .b-dk{background:#0f172a}
+    .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .st{border-radius:10px;padding:9px 6px;text-align:center;border:1px solid}
+    .st small{display:block;font-size:10px;font-weight:800;margin-bottom:2px}
+    .st strong{font-size:16px;font-weight:900}
+    .tbl-wrap{overflow-x:auto;margin-top:8px}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th{background:#1e293b;color:#fff;padding:7px 6px;text-align:left;font-size:11px}
+    td{padding:7px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+    .msg{padding:11px;border-radius:10px;font-size:13px;font-weight:700;text-align:center;display:none;margin-top:10px}
+    .msg.err{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+    .msg.info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
+    .qr-box{text-align:center;background:#eef2ff;border:1.5px solid #a5b4fc;border-radius:12px;padding:12px;margin-top:10px}
+    .qr-box img{width:170px;height:170px;border-radius:10px;background:#fff;padding:6px;border:1px solid #c7d2fe;margin:8px auto;display:block}
+    .slip-a{display:inline-block;margin-top:3px;font-size:10px;font-weight:800;background:#dbeafe;color:#1d4ed8;padding:2px 6px;border-radius:5px;text-decoration:none}
+    @media print{
+      body{background:#fff}
+      .nopr{display:none!important}
+      .card{box-shadow:none;border:1px solid #cbd5e1}
+    }
+  </style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1 id="shopTitle">🚜 संजय एग्रीकल्चर वर्क्स</h1>
+  <p>किसान ऑनलाइन खाता व डिजिटल पासबुक</p>
+</div>
+
+<div class="wrap">
+  <div class="card nopr" id="searchCard">
+    <label class="lbl" for="khPhone">📱 अपना रजिस्टर्ड मोबाइल नंबर दर्ज करें</label>
+    <input type="tel" id="khPhone" class="inp" maxlength="10" inputmode="numeric" placeholder="10 अंकों का मोबाइल नंबर" style="margin-bottom:10px;text-align:center;letter-spacing:1.5px">
+    <button type="button" class="btn" id="btnSearch" onclick="fetchKhata()">🔍 मेरी पासबुक देखें</button>
+    <div id="khMsg" class="msg"></div>
+  </div>
+
+  <div id="resultBox" style="display:none">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px">
+        <div>
+          <div style="font-size:17px;font-weight:900;color:#0f172a" id="cName">ग्राहक नाम</div>
+          <div style="font-size:12px;color:#475569;margin-top:2px" id="cMeta"></div>
+        </div>
+        <span style="font-size:10.5px;background:#e0f2fe;color:#0369a1;padding:3px 7px;border-radius:6px;font-weight:800" id="todayLbl"></span>
+      </div>
+
+      <div class="g3">
+        <div class="st" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af">
+          <small>कुल शुल्क (+)</small><strong id="sChg">₹0</strong>
+        </div>
+        <div class="st" style="background:#f0fdf4;border-color:#bbf7d0;color:#15803d">
+          <small>कुल जमा (-)</small><strong id="sPaid">₹0</strong>
+        </div>
+        <div class="st" style="background:#fef2f2;border-color:#fecaca;color:#dc2626">
+          <small>वर्तमान बकाया</small><strong id="sBal">₹0</strong>
+        </div>
+      </div>
+
+      <div id="upiPayCard" class="qr-box nopr" style="display:none">
+        <div style="font-size:13px;font-weight:900;color:#3730a3">💳 ऑनलाइन बकाया भुगतान (UPI)</div>
+        <img id="upiQrImg" src="" alt="UPI QR">
+        <div style="font-size:11.5px;color:#4338ca;font-weight:800;margin-bottom:8px" id="upiIdTxt"></div>
+        <a id="upiDeepBtn" href="#" class="btn b-grn" style="padding:10px;font-size:13px">📱 PhonePe / GPay / Paytm से भुगतान करें</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-size:13.5px;font-weight:900;color:#1e293b;margin-bottom:4px">📋 दिनांक-वार लेनदेन विवरण</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>तारीख</th>
+              <th>विवरण</th>
+              <th style="text-align:right">शुल्क (+)</th>
+              <th style="text-align:right">जमा (-)</th>
+              <th style="text-align:right">शेष</th>
+            </tr>
+          </thead>
+          <tbody id="khRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card nopr">
+      <div class="g2" style="margin-bottom:8px">
+        <button type="button" class="btn b-dk" onclick="window.print()" style="padding:10px;font-size:13px">🖨️ प्रिंट / PDF</button>
+        <a id="btnCallOwner" href="#" class="btn b-wa" style="padding:10px;font-size:13px">📞 संचालक संपर्क</a>
+      </div>
+      <button type="button" onclick="resetSearch()" style="width:100%;padding:9px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:9px;font-weight:800;color:#334155;cursor:pointer">🔄 दूसरा नंबर देखें</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="config.js?v=13"></script>
+<script>
+  var resolvedApiUrl = "";
+
+  function findGlobalApiUrl() {
+    var names = ["SCRIPT_URL", "API_URL", "GAS_URL", "WEB_APP_URL", "APPS_SCRIPT_URL", "SHEET_API_URL", "BACKEND_URL", "CLOUD_URL"];
+    for (var i = 0; i < names.length; i++) {
+      try {
+        var v = window[names[i]];
+        if (typeof v === "string" && v.indexOf("script.google.com/macros/s/") !== -1) return v.trim();
+      } catch (e) {}
+    }
+    try {
+      if (typeof API_URL === "string" && API_URL.indexOf("script.google.com") !== -1) return API_URL.trim();
+    } catch (e) {}
+    try {
+      if (typeof SCRIPT_URL === "string" && SCRIPT_URL.indexOf("script.google.com") !== -1) return SCRIPT_URL.trim();
+    } catch (e) {}
+    try {
+      if (typeof GAS_URL === "string" && GAS_URL.indexOf("script.google.com") !== -1) return GAS_URL.trim();
+    } catch (e) {}
+    try {
+      if (typeof WEB_APP_URL === "string" && WEB_APP_URL.indexOf("script.google.com") !== -1) return WEB_APP_URL.trim();
+    } catch (e) {}
+    try {
+      if (window.APP_CONFIG) {
+        var c = window.APP_CONFIG;
+        var u = c.apiUrl || c.scriptUrl || c.url || c.gasUrl || "";
+        if (u && u.indexOf("script.google.com") !== -1) return u.trim();
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function getApiUrl() {
+    if (resolvedApiUrl) return Promise.resolve(resolvedApiUrl);
+    var g = findGlobalApiUrl();
+    if (g) { resolvedApiUrl = g; return Promise.resolve(g); }
+    return fetch("./config.js?t=" + Date.now())
+      .then(function (r) { return r.text(); })
+      .then(function (txt) {
+        var m = txt.match(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/(?:exec|dev)/);
+        if (m && m[0]) { resolvedApiUrl = m[0]; return resolvedApiUrl; }
+        return "";
+      })
+      .catch(function () { return ""; });
+  }
+
+  function makeLocalQr(text, sz) {
+    try {
+      if (typeof window.qrcode === "function") {
+        if (window.qrcode.stringToBytesFuncs && window.qrcode.stringToBytesFuncs["UTF-8"]) {
+          window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs["UTF-8"];
+        }
+        var qr = window.qrcode(0, "M");
+        qr.addData(text);
+        qr.make();
+        var count = qr.getModuleCount(), pad = 10;
+        var cell = Math.max(2, Math.floor((sz - pad * 2) / count));
+        var dim = count * cell + pad * 2;
+        var cv = document.createElement("canvas");
+        cv.width = dim; cv.height = dim;
+        var ctx = cv.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, dim, dim);
+        ctx.fillStyle = "#000";
+        for (var r = 0; r < count; r++) {
+          for (var c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) ctx.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+          }
+        }
+        return cv.toDataURL("image/png");
+      }
+    } catch (e) {}
+    return "https://quickchart.io/qr?size=" + sz + "&margin=2&text=" + encodeURIComponent(text);
+  }
+
+  function esc(s) {
+    return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function showMsg(txt, type) {
+    var el = document.getElementById("khMsg");
+    el.className = "msg " + (type || "info");
+    el.innerText = txt;
+    el.style.display = "block";
+  }
+
+  function hideMsg() {
+    document.getElementById("khMsg").style.display = "none";
+  }
+
+  function fetchKhata() {
+    var ph = (document.getElementById("khPhone").value || "").replace(/\D/g, "");
+    if (ph.length > 10) ph = ph.slice(-10);
+    if (ph.length < 10) {
+      showMsg("⚠️ कृपया सही 10 अंकों का मोबाइल नंबर लिखें।", "err");
+      return;
+    }
+
+    var btn = document.getElementById("btnSearch");
+    btn.disabled = true;
+    btn.innerText = "⏳ पासबुक लोड हो रही है...";
+    showMsg("🔄 आपका खाता खोजा जा रहा है...", "info");
+    document.getElementById("resultBox").style.display = "none";
+
+    getApiUrl().then(function (apiUrl) {
+      if (!apiUrl) {
+        btn.disabled = false;
+        btn.innerText = "🔍 मेरी पासबुक देखें";
+        showMsg("⚠️ सर्वर लिंक (config.js) नहीं मिला।", "err");
+        return;
+      }
+      var sep = apiUrl.indexOf("?") === -1 ? "?" : "&";
+      return fetch(apiUrl + sep + "action=khata&phone=" + encodeURIComponent(ph))
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          btn.disabled = false;
+          btn.innerText = "🔍 मेरी पासबुक देखें";
+          if (!res || res.status !== "success") {
+            showMsg((res && res.message) ? res.message : "खाता नहीं मिल सका।", "err");
+            return;
+          }
+          hideMsg();
+          renderKhata(res);
+        });
+    }).catch(function () {
+      btn.disabled = false;
+      btn.innerText = "🔍 मेरी पासबुक देखें";
+      showMsg("⚠️ नेटवर्क समस्या: कृपया इंटरनेट जाँचकर दोबारा प्रयास करें।", "err");
+    });
+  }
+
+  function renderKhata(res) {
+    var shop = res.shop || {}, c = res.customer || {}, tot = res.totals || {};
+    document.getElementById("shopTitle").innerText = "🚜 " + (shop.shopName || "संजय एग्रीकल्चर वर्क्स");
+    document.getElementById("cName").innerText = "👤 " + c.name;
+    document.getElementById("cMeta").innerText =
+      "🏡 " + (c.village || "-") + " | 📱 " + (c.phone || "") +
+      (c.paddyQty ? (" | 🌾 " + c.paddyQty + " " + (c.paddyUnit || "कुंतल")) : "");
+
+    var d = new Date();
+    document.getElementById("todayLbl").innerText =
+      ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + "/" + d.getFullYear();
+
+    document.getElementById("sChg").innerText = "₹" + (tot.totalCharge || 0);
+    document.getElementById("sPaid").innerText = "₹" + (tot.totalPaid || 0);
+    var bal = Number(tot.currentBalance || 0);
+    document.getElementById("sBal").innerText = "₹" + bal;
+    document.getElementById("sBal").style.color = bal > 0 ? "#dc2626" : "#16a34a";
+
+    var upiCard = document.getElementById("upiPayCard");
+    if (bal > 0 && shop.upiId) {
+      var upiUri = "upi://pay?pa=" + encodeURIComponent(shop.upiId) +
+        "&pn=" + encodeURIComponent(shop.shopName || "Sanjay Agriculture") +
+        "&am=" + bal + "&cu=INR&tn=" + encodeURIComponent("Khata " + c.name);
+      document.getElementById("upiQrImg").src = makeLocalQr(upiUri, 200);
+      document.getElementById("upiIdTxt").innerText = "UPI ID: " + shop.upiId + " (राशि: ₹" + bal + ")";
+      document.getElementById("upiDeepBtn").href = upiUri;
+      upiCard.style.display = "block";
+    } else {
+      upiCard.style.display = "none";
+    }
+
+    var rows = Array.isArray(res.entries) ? res.entries : [];
+    var tbody = document.getElementById("khRows");
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:12px;color:#64748b">अभी कोई लेनदेन दर्ज नहीं है</td></tr>';
+    } else {
+      var rb = 0;
+      tbody.innerHTML = rows.map(function (e) {
+        rb = Math.round((rb + (e.charge || 0) - (e.paid || 0)) * 100) / 100;
+        return '<tr>' +
+          '<td style="white-space:nowrap;font-weight:700">' + esc(e.date) + '</td>' +
+          '<td><strong>' + esc(e.title) + '</strong>' +
+            (e.note ? '<div style="font-size:10.5px;color:#64748b">' + esc(e.note) + '</div>' : '') +
+            (e.slipUrl ? '<div><a href="' + esc(e.slipUrl) + '" target="_blank" class="slip-a">🧾 पर्ची देखें</a></div>' : '') +
+          '</td>' +
+          '<td style="text-align:right;color:#1e40af;font-weight:800">' + (e.charge > 0 ? ('+₹' + e.charge) : '-') + '</td>' +
+          '<td style="text-align:right;color:#15803d;font-weight:800">' + (e.paid > 0 ? ('-₹' + e.paid) : '-') + '</td>' +
+          '<td style="text-align:right;font-weight:900;color:' + (rb > 0 ? '#dc2626' : '#16a34a') + '">₹' + rb + '</td>' +
+        '</tr>';
+      }).join("");
+    }
+
+    var oPh = String(shop.ownerPhone || "").replace(/\D/g, "");
+    var callBtn = document.getElementById("btnCallOwner");
+    if (oPh.length >= 10) {
+      callBtn.href = "tel:" + oPh;
+      callBtn.style.display = "inline-flex";
+    } else {
+      callBtn.style.display = "none";
+    }
+
+    document.getElementById("resultBox").style.display = "block";
+    document.getElementById("resultBox").scrollIntoView({ behavior: "smooth" });
+  }
+
+  function resetSearch() {
+    document.getElementById("resultBox").style.display = "none";
+    document.getElementById("khPhone").value = "";
+    document.getElementById("khPhone").focus();
+  }
+
+  document.getElementById("khPhone").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") fetchKhata();
+  });
+
+  // लिंक में ?p=9876543210 हो तो अपने आप पासबुक खोलें
+  (function autoLoadFromParam() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var p = params.get("p") || params.get("phone") || "";
+      if (p) {
+        document.getElementById("khPhone").value = p.replace(/\D/g, "").slice(-10);
+        fetchKhata();
+      }
+    } catch (e) {}
+  })();
+</script>
+</body>
+</html>
