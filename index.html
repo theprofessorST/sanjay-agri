@@ -1,76 +1,984 @@
-/**
- * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v11 + 7 Features Force Refresh)
- */
-const CACHE_NAME = "sanjay-agri-v11";
-const ASSETS = [
-  "./",
-  "./index.html",
-  "./book.html",
-  "./style.css",
-  "./manifest.json",
-  "./config.js",
-  "./api-bridge.js",
-  "./js_core.js",
-  "./js_booking.js",
-  "./js_kutai.js",
-  "./js_khata.js",
-  "./js_reports.js",
-  "./js_machines.js",
-  "./js_pro.js",
-  "./js_parts.js",
-  "./js_suite.js"
-];
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>संजय एग्रीकल्चर वर्क्स - धान कुटाई व कृषि प्रबंधन</title>
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="संजय एग्रीकल्चर">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="https://img.icons8.com/fluency/96/tractor.png">
+  <link rel="apple-touch-icon" href="https://img.icons8.com/fluency/192/tractor.png">
+  <link rel="stylesheet" href="style.css?v=11">
+</head>
+<body>
+<div id="toast" class="toast"></div>
 
-self.addEventListener("install", function (e) {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(ASSETS);
-    }).catch(function () {})
-  );
-  self.skipWaiting();
-});
+<header class="hdr">
+  <div>
+    <div class="ttl"><span>🚜</span><span id="hdrTitle">संजय एग्रीकल्चर वर्क्स</span></div>
+    <div class="sub">धान कुटाई, कृषि मशीन व टीम पासबुक</div>
+  </div>
+  <div class="hact">
+    <button type="button" class="bdg b-tm" onclick="openTeamModal()">📞 नंबर</button>
+    <div id="netBdg" class="bdg b-on" onclick="triggerManualSync()"><span id="netDot">🟢</span> <span id="netTxt">सिंक</span></div>
+    <button type="button" class="bdg b-own" id="roleBdg" onclick="openLogin()">👑 मालिक</button>
+  </div>
+</header>
 
-self.addEventListener("activate", function (e) {
-  e.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(
-        keys.filter(function (k) { return k !== CACHE_NAME; })
-            .map(function (k) { return caches.delete(k); })
-      );
-    })
-  );
-  self.clients.claim();
-});
+<div class="wrap">
 
-self.addEventListener("fetch", function (e) {
-  var req = e.request;
-  if (req.method !== "GET") return;
+  <!-- 1. होम -->
+  <div id="tabDashboard">
+    <div class="g4" style="margin-bottom:9px">
+      <button type="button" class="btn" onclick="startFreshMilling()" style="padding:10px 4px;font-size:11.5px">➕ कुटाई</button>
+      <button type="button" class="btn b-pur" onclick="switchTab('machines')" style="padding:10px 4px;font-size:11.5px">🚜 मशीन</button>
+      <button type="button" class="btn b-cyn" onclick="switchTab('booking')" style="padding:10px 4px;font-size:11.5px">📅 बुकिंग</button>
+      <button type="button" class="btn b-ind" onclick="switchTab('reports')" style="padding:10px 4px;font-size:11.5px">📊 रिपोर्ट</button>
+    </div>
 
-  var url = req.url || "";
-  if (
-    url.indexOf("script.google.com") !== -1 ||
-    url.indexOf("googleusercontent.com") !== -1 ||
-    url.indexOf("api.qrserver.com") !== -1 ||
-    url.indexOf("quickchart.io") !== -1
-  ) {
-    return;
-  }
+    <button type="button" onclick="loadFromCloud(false)" style="width:100%;background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;border-radius:9px;padding:7px;font-size:11.5px;font-weight:800;cursor:pointer;margin-bottom:10px">
+      🔄 Google Sheet से नया डेटा ऐप में लाएँ (Two-Way Refresh)
+    </button>
 
-  e.respondWith(
-    fetch(req)
-      .then(function (res) {
-        if (res && res.status === 200 && req.url.indexOf(self.location.origin) === 0) {
-          var copy = res.clone();
-          caches.open(CACHE_NAME).then(function (cache) {
-            cache.put(req, copy);
-          });
-        }
-        return res;
-      })
-      .catch(function () {
-        return caches.match(req, { ignoreSearch: true }).then(function (cached) {
-          return cached || caches.match("./index.html");
-        });
-      })
-  );
-});
+    <div id="qrReqBan" class="card" style="display:none;background:#fffbeb;border:2px solid #f59e0b;padding:9px 11px">
+      <div class="fl">
+        <span style="font-size:12px;font-weight:900;color:#b45309" id="qrReqTxt">📲 नई QR बुकिंग रिक्वेस्ट</span>
+        <button type="button" class="bsm" style="background:#d97706" onclick="switchTab('booking')">देखें →</button>
+      </div>
+    </div>
+
+    <div id="promBox" class="fbox" style="display:none">
+      <div style="font-weight:900;font-size:12px">🔔 आज / बकाया वसूली रिमाइंडर (वादा तारीख)</div>
+      <div id="promList"></div>
+    </div>
+
+    <div id="srvBox" class="sbox" style="display:none">
+      <div class="fl" style="margin-bottom:3px">
+        <span style="font-weight:900;font-size:12px">🛠️ मोबिल / घंटा-मीटर सर्विसिंग अलर्ट</span>
+        <button type="button" class="bsm" style="background:#991b1b;font-size:9.5px;padding:3px 7px" onclick="openHourModal()">⏱️ घंटे अपडेट</button>
+      </div>
+      <div id="srvList"></div>
+      <div id="hourSrvList"></div>
+    </div>
+
+    <div class="desk-grid-2">
+      <div>
+        <div class="card" id="dBkCard" style="display:none;background:#fffbeb;border-color:#f59e0b">
+          <div style="font-size:12.5px;font-weight:900;color:#b45309;margin-bottom:5px" id="dBkTitle">📅 आज की बुकिंग</div>
+          <div id="dBkList"></div>
+        </div>
+
+        <div class="cbox">
+          <div class="fl" style="margin-bottom:6px">
+            <span style="font-size:12px;font-weight:900;color:#166534">💵 आज का रोकड़ मिलान (Cash vs UPI)</span>
+            <button type="button" class="bsm" style="background:#25d366" onclick="sendEveningWaReport()">💬 शाम रिपोर्ट</button>
+          </div>
+          <div class="crow"><span>आज कुल नकद प्राप्त:</span><strong id="dCashIn">₹0</strong></div>
+          <div class="crow"><span>आज कुल UPI प्राप्त:</span><strong style="color:#4338ca" id="dUpiIn">₹0</strong></div>
+          <div class="crow"><span>आज नकद खर्च (डीजल/टीम):</span><strong style="color:#dc2626" id="dCashOut">-₹0</strong></div>
+          <div class="cnet"><span>शाम को टीम से लेने वाला कैश:</span><span id="dNetCash">₹0</span></div>
+        </div>
+
+        <div class="fl" style="font-size:11.5px;font-weight:800;color:#334155;margin-bottom:6px">
+          <span>🚜 ट्रैक्टर-वार रिपोर्ट (आज)</span>
+          <button type="button" class="bsm" style="background:#0f172a;font-size:10px;padding:3px 8px" onclick="openHourModal()">⏱️ घंटा-मीटर / सर्विस</button>
+        </div>
+        <div class="g2" style="margin-bottom:11px">
+          <div class="tcard t1">
+            <span class="ttag">ट्रैक्टर 1</span>
+            <div style="font-size:12px;font-weight:800" id="d1M">महिंद्रा 575 DI</div>
+            <div style="font-size:10px;color:#64748b;margin-bottom:5px" id="d1V">UP 65 AB 1234</div>
+            <div style="border-top:1px dashed #cbd5e1;padding-top:5px">
+              <div class="tmet"><span>माप:</span><strong id="d1T">0 टीना</strong></div>
+              <div class="tmet"><span>कुंतल:</span><strong style="color:#2563eb" id="d1Q">0.00 Qtl</strong></div>
+              <div class="tmet"><span>कमाई:</span><strong style="color:#16a34a" id="d1E">₹0</strong></div>
+              <div class="tmet"><span>डीजल:</span><strong style="color:#d97706" id="d1D">0 L (₹0)</strong></div>
+              <div class="tmet"><span>औसत:</span><strong style="color:#0369a1" id="d1A">0 L/Qtl</strong></div>
+              <div class="tmet" style="border-top:1px solid #f1f5f9;padding-top:3px"><span>बचत:</span><strong style="color:#2563eb" id="d1N">₹0</strong></div>
+            </div>
+          </div>
+          <div class="tcard t2">
+            <span class="ttag">ट्रैक्टर 2</span>
+            <div style="font-size:12px;font-weight:800" id="d2M">महिंद्रा 275 DI</div>
+            <div style="font-size:10px;color:#64748b;margin-bottom:5px" id="d2V">UP 65 CD 5678</div>
+            <div style="border-top:1px dashed #cbd5e1;padding-top:5px">
+              <div class="tmet"><span>माप:</span><strong id="d2T">0 टीना</strong></div>
+              <div class="tmet"><span>कुंतल:</span><strong style="color:#7c3aed" id="d2Q">0.00 Qtl</strong></div>
+              <div class="tmet"><span>कमाई:</span><strong style="color:#16a34a" id="d2E">₹0</strong></div>
+              <div class="tmet"><span>डीजल:</span><strong style="color:#d97706" id="d2D">0 L (₹0)</strong></div>
+              <div class="tmet"><span>औसत:</span><strong style="color:#0369a1" id="d2A">0 L/Qtl</strong></div>
+              <div class="tmet" style="border-top:1px solid #f1f5f9;padding-top:3px"><span>बचत:</span><strong style="color:#8b5cf6" id="d2N">₹0</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card fl" style="background:#f0fdf4;border-color:#bbf7d0;padding:10px 12px">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#166534">👷 टीम व ड्राइवर कुल बाकी</div>
+            <div style="font-size:18px;font-weight:900;color:#15803d" id="dLabDue">₹0</div>
+          </div>
+          <button type="button" class="dbtn" onclick="switchTab('labor')" style="background:#16a34a;color:#fff">टीम / हाजिरी →</button>
+        </div>
+
+        <div class="card fl" id="dPmpCard" style="background:#fefce8;border-color:#fde047;padding:9px 12px">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#854d0e">🛢️ डीजल पंप उधार बाकी</div>
+            <div style="font-size:17px;font-weight:900;color:#a16207" id="dPmpDue">₹0</div>
+          </div>
+          <button type="button" class="dbtn" onclick="openPumpTab()" style="background:#ca8a04;color:#fff">पंप / ड्रम →</button>
+        </div>
+
+        <div class="card fl" id="dPtCard" style="background:#eff6ff;border-color:#93c5fd;padding:9px 12px">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#1e40af">🔧 स्पेयर पार्ट्स, बेयरिंग व बेल्ट</div>
+            <div style="font-size:12.5px;font-weight:900;color:#0f172a" id="dPtLow">स्टॉक जाँचें</div>
+          </div>
+          <button type="button" class="dbtn" onclick="openPartsTab()" style="background:#2563eb;color:#fff">पार्ट्स स्टॉक →</button>
+        </div>
+
+        <div class="duec">
+          <div>
+            <div style="font-size:11px;opacity:.9">सभी ग्राहकों का कुल बकाया</div>
+            <div style="font-size:21px;font-weight:900" id="dTotDue">₹0</div>
+          </div>
+          <button type="button" class="dbtn" onclick="openDueCustomers()">बकाया देखें →</button>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800;font-size:13px;margin-bottom:6px">हालिया कुटाई रिकॉर्ड (एडिट / डिलीट)</div>
+          <div id="recentTx"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. बुकिंग -->
+  <div id="tabBooking" style="display:none">
+    <div class="card" id="qrReqCard" style="display:none;background:#fffbeb;border:2px solid #f59e0b">
+      <div style="font-weight:900;font-size:13px;color:#b45309;margin-bottom:6px">📲 ग्राहक QR सेल्फ-बुकिंग रिक्वेस्ट</div>
+      <div id="qrReqList"></div>
+    </div>
+
+    <div class="desk-grid-2">
+      <div>
+        <div class="card">
+          <div class="fl" style="margin-bottom:8px">
+            <span style="font-weight:900;font-size:14.5px">📅 डेट व मशीन अनुसार बुकिंग</span>
+            <button type="button" onclick="loadFromCloud(false)" style="background:#e0f2fe;color:#0369a1;border:none;border-radius:6px;padding:4px 8px;font-size:10px;font-weight:800;cursor:pointer">🔄 ताज़ा</button>
+          </div>
+          <div class="g3" style="margin-bottom:7px">
+            <button type="button" class="chip act" id="ch0" onclick="setBkOff(0)">आज</button>
+            <button type="button" class="chip" id="ch1" onclick="setBkOff(1)">कल</button>
+            <button type="button" class="chip" id="ch2" onclick="setBkOff(2)">परसों</button>
+          </div>
+          <div class="g2" style="margin-bottom:8px">
+            <input type="date" id="fBkDate" class="inp" onchange="onBkDatePick()" style="font-weight:800;padding:7px;font-size:12.5px">
+            <select id="fBkVil" class="inp" onchange="renderBookings()" style="padding:7px;font-size:12.5px"><option value="">🏡 सभी गाँव</option></select>
+          </div>
+          <div class="dban" id="bkBoldDate">📅 तारीख...</div>
+          <div id="bkMachineSummary" style="display:none;background:#fffbeb;border:2px solid #f59e0b;border-radius:10px;padding:9px 11px;margin-bottom:9px;font-size:12px;color:#92400e"></div>
+          <div id="bkDayList"></div>
+        </div>
+
+        <div class="card" id="ownBkCard">
+          <div style="font-weight:900;font-size:13.5px;margin-bottom:9px;color:#0891b2;border-bottom:1px solid #e2e8f0;padding-bottom:5px">➕ इस तारीख में नई बुकिंग जोड़ें</div>
+          <div class="g2">
+            <div class="fg">
+              <label class="lbl">⚙️ कौन सी मशीन ले जानी है? *</label>
+              <select id="bkWorkType" class="inp" onchange="onBkWorkTypeChg()" style="font-weight:800;color:#1e40af">
+                <option value="धान कुटाई">🌾 धान कुटाई</option>
+                <option value="रोटावेटर">🚜 रोटावेटर</option>
+                <option value="ज़ीरो टिलेज (बुवाई)">🌱 ज़ीरो टिलेज (बुवाई)</option>
+                <option value="डिस्क प्लाऊ">🚜 डिस्क प्लाऊ</option>
+                <option value="डिस्क हैरो">🚜 डिस्क हैरो</option>
+                <option value="लेज़र लैंड लेवलर">📐 लेज़र लैंड लेवलर</option>
+                <option value="कल्टीवेटर (जुताई)">🚜 कल्टीवेटर (जुताई)</option>
+                <option value="रबी फसल कटाई (रीपर/थ्रेशर)">🌾 रबी फसल कटाई</option>
+                <option value="ट्रॉली / ढुलाई">🚚 ट्रॉली / ढुलाई</option>
+                <option value="अन्य मशीन">⚙️ अन्य मशीन</option>
+              </select>
+            </div>
+            <div class="fg">
+              <label class="lbl">🚜 ट्रैक्टर</label>
+              <select id="bkTr" class="inp"><option value="1">ट्रैक्टर 1</option><option value="2">ट्रैक्टर 2</option></select>
+            </div>
+          </div>
+
+          <div class="fg">
+            <div class="trow">
+              <button type="button" id="bBkOld" class="tbtn act" onclick="setBkMode('select')">पुराने ग्राहक</button>
+              <button type="button" id="bBkNew" class="tbtn" onclick="setBkMode('new')">➕ नया ग्राहक</button>
+            </div>
+            <div id="bxBkOld"><select id="sBkCust" class="inp" onchange="onBkCustChg()"></select></div>
+            <div id="bxBkNew" style="display:none;background:#f8fafc;padding:8px;border-radius:8px;border:1px solid #e2e8f0">
+              <input id="bkN" class="inp" placeholder="ग्राहक का नाम *" style="margin-bottom:6px">
+              <div class="g2"><input type="tel" id="bkP" class="inp" placeholder="मोबाइल नंबर"><input id="bkV" class="inp" placeholder="गाँव"></div>
+            </div>
+          </div>
+
+          <div class="g2">
+            <div class="fg"><label class="lbl">⏰ समय *</label><input type="time" id="bkTm" class="inp" value="09:00" style="font-weight:800"></div>
+            <div class="fg"><label class="lbl">📝 नोट / खेत पता</label><input id="bkNt" class="inp" placeholder="उदा. खलिहान / नहर पर"></div>
+          </div>
+
+          <div class="fg">
+            <label class="lbl">📍 खेत / खलिहान GPS लोकेशन (वैकल्पिक)</label>
+            <div class="qrow">
+              <input id="bkGps" class="inp" placeholder="GPS पिन या Google Maps लिंक" style="font-size:12px">
+              <button type="button" class="bsm" style="background:#0284c7;padding:8px" onclick="captureGps('bkGps')">📍 लोकेशन लें</button>
+            </div>
+          </div>
+
+          <div id="bkPaddyWrap">
+            <div class="fg">
+              <label class="lbl">🌾 धान की मात्रा</label>
+              <div class="qrow"><input type="number" step="0.5" id="bkQty" class="inp" placeholder="उदा. 15 या 80"><select id="bkUnit" class="inp"><option value="कुंतल">कुंतल</option><option value="बोरी">बोरी</option></select></div>
+            </div>
+            <div class="fg"><label class="lbl">अनुमानित टीना</label><input type="number" id="bkEst" class="inp" placeholder="उदा. 15"></div>
+          </div>
+
+          <div id="bkMcEstWrap" style="display:none" class="fg">
+            <label class="lbl">📐 अनुमानित काम (बीघा / घंटा / फेरा)</label>
+            <input id="bkMcEst" class="inp" placeholder="उदा. 3 बीघा या 2 घंटे">
+          </div>
+
+          <button type="button" class="btn b-cyn" onclick="addBooking()">✓ इस तारीख में बुक करें</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:900;font-size:13px;margin-bottom:5px;color:#334155">📋 सभी तारीखों की बुकिंग सूची</div>
+        <div id="bkAllGrp"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. कुटाई -->
+  <div id="tabNewEntry" style="display:none">
+    <div class="card">
+      <div id="txEBan" class="eban"><span>✏️ पुरानी कुटाई एडिट हो रही है</span><button type="button" onclick="cancelEditTx()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">रद्द</button></div>
+      <div id="bkABan" class="aban"><span id="bkATxt">📅 बुकिंग चालू</span><button type="button" onclick="clearActBk()" style="background:#fff;border:1px solid #16a34a;color:#166534;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">हटाएँ</button></div>
+      <div class="fl" style="font-weight:800;font-size:14.5px;margin-bottom:9px;border-bottom:1px solid #f1f5f9;padding-bottom:7px">
+        <span id="entTitle">🌾 नई धान कुटाई</span>
+        <button type="button" onclick="switchTab('booking')" style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:800;cursor:pointer">📅 बुकिंग से चुनें</button>
+      </div>
+      <div id="rNotice" style="font-size:10px;color:#f59e0b;font-weight:800;margin-bottom:7px;display:none"></div>
+
+      <div class="desk-grid-2">
+        <div>
+          <div class="fg">
+            <label class="lbl">ट्रैक्टर चुनें *</label>
+            <div class="trow"><div class="trbtn act" id="trB1" onclick="selTr(1)">🚜 <span id="lTr1">ट्रैक्टर 1</span></div><div class="trbtn" id="trB2" onclick="selTr(2)">🚜 <span id="lTr2">ट्रैक्टर 2</span></div></div>
+          </div>
+
+          <div class="pair" id="kutaiPairBox">
+            <div class="fl" style="font-size:11px;font-weight:900;color:#1e40af;margin-bottom:6px"><span>👷 टीम / ड्राइवर पेयर (2 लोग)</span><span style="font-size:9.5px;color:#64748b">दोनों की पासबुक जुड़ेगी</span></div>
+            <div class="qrow" style="margin-bottom:7px">
+              <div><label class="lbl">1️⃣ सदस्य / ड्राइवर 1</label><select id="sW1" class="inp" onchange="onWChg(1)"></select></div>
+              <div><label class="lbl" id="lWR1">दर 1 (₹/Qtl) ✏️</label><input type="number" step="0.5" id="iWR1" class="inp" onclick="chkOwn(this)" oninput="recalc()" style="font-weight:800;color:#15803d"></div>
+            </div>
+            <div class="qrow">
+              <div><label class="lbl">2️⃣ सदस्य / ड्राइवर 2</label><select id="sW2" class="inp" onchange="onWChg(2)"></select></div>
+              <div><label class="lbl" id="lWR2">दर 2 (₹/Qtl) ✏️</label><input type="number" step="0.5" id="iWR2" class="inp" onclick="chkOwn(this)" oninput="recalc()" style="font-weight:800;color:#15803d"></div>
+            </div>
+          </div>
+
+          <div class="fg">
+            <label class="lbl">ग्राहक का चयन</label>
+            <div class="trow"><button type="button" id="bCMode1" class="tbtn act" onclick="setCMode('select')">पुराने ग्राहक</button><button type="button" id="bCMode2" class="tbtn" onclick="setCMode('new')">➕ नया ग्राहक</button></div>
+            <div id="bxCOld"><select id="sCust" class="inp" onchange="onCustChg()"></select></div>
+            <div id="bxCNew" style="display:none;background:#f8fafc;padding:9px;border-radius:8px;border:1px solid #e2e8f0">
+              <input id="ncN" class="inp" placeholder="ग्राहक का पूरा नाम *" style="margin-bottom:7px">
+              <div class="g2" style="margin-bottom:7px"><input type="tel" id="ncP" class="inp" placeholder="मोबाइल नंबर"><input id="ncV" class="inp" placeholder="गाँव"></div>
+              <div class="qrow"><input type="number" step="0.5" id="ncQ" class="inp" placeholder="धान मात्रा"><select id="ncU" class="inp"><option value="कुंतल">कुंतल</option><option value="बोरी">बोरी</option></select></div>
+            </div>
+          </div>
+
+          <div class="fl" style="background:#f1f5f9;padding:7px 9px;border-radius:8px;font-size:12px;font-weight:700;margin-bottom:10px">
+            <div><span>पुराना बकाया:</span> <span id="lOldDue" style="color:#dc2626">₹0</span></div>
+            <span id="lCPaddy" class="pbdg" style="display:none"></span>
+          </div>
+        </div>
+
+        <div>
+          <div class="g2">
+            <div class="fg"><label class="lbl">चावल माप (टीना) *</label><input type="number" step="0.1" id="iTn" class="inp" placeholder="उदा. 10" oninput="onTnIn()" style="font-size:16px;color:#2563eb;font-weight:900"></div>
+            <div class="fg"><label class="lbl">वजन (कुंतल) ✏️</label><input type="number" step="0.01" id="iQt" class="inp" placeholder="उदा. 1.50" oninput="onQtIn()" style="font-size:16px;color:#7c3aed;font-weight:900"></div>
+          </div>
+          <div class="g3">
+            <div class="fg"><label class="lbl" id="lTnKg">1 टीना (Kg)</label><input type="number" step="0.5" id="iTnKg" class="inp" value="15" onclick="chkOwn(this)" oninput="onKgRt()" style="font-weight:800"></div>
+            <div class="fg"><label class="lbl" id="lRt">दर (₹/Qtl)</label><input type="number" id="iRt" class="inp" value="200" onclick="chkOwn(this)" oninput="onKgRt()" style="font-weight:800"></div>
+            <div class="fg"><label class="lbl" style="color:#b45309">🏷️ छूट (₹)</label><input type="number" step="1" id="iDisc" class="inp" placeholder="0" onclick="chkOwn(this)" oninput="recalc()" style="font-weight:800;color:#b45309"></div>
+          </div>
+
+          <div class="calc">
+            <div class="fl" style="margin-bottom:3px"><span>कुल माप व वजन:</span><strong id="lWt">0 टीना | 0.00 कुंतल</strong></div>
+            <div class="fl" style="margin-bottom:3px"><span>कुटाई दर:</span><span id="lRtTxt">₹200/कुंतल</span></div>
+            <div class="fl" id="kutaiLabRow" style="margin-bottom:3px"><span>पेयर पारिश्रमिक:</span><strong style="color:#15803d;text-align:right" id="lLabC">₹0</strong></div>
+            <div class="fl" id="rowDisc" style="margin-bottom:3px;display:none;color:#b45309"><span>छूट / राउंड-ऑफ:</span><strong id="lDiscVal">-₹0</strong></div>
+            <div class="fl calt"><span>शुद्ध कुटाई शुल्क:</span><span id="lChg">₹0</span></div>
+          </div>
+
+          <div id="bxQr" class="qr">
+            <div style="font-size:12.5px;font-weight:800;color:#4338ca">📱 UPI QR कोड (स्कैन कराएँ)</div>
+            <img id="imgQr" src="" alt="UPI QR">
+            <button type="button" class="btn b-grn" id="bAutoUpi" onclick="fillUpi()" style="padding:8px;font-size:12px">✓ पूरा शुल्क UPI में भरें</button>
+          </div>
+
+          <div class="g2">
+            <div class="fg"><label class="lbl">💵 नकद जमा (₹)</label><input type="number" id="iCash" class="inp" placeholder="0" oninput="recalc()" style="font-size:16px;color:#16a34a;font-weight:900"></div>
+            <div class="fg"><label class="lbl">📱 UPI जमा (₹)</label><input type="number" id="iUpi" class="inp" placeholder="0" oninput="recalc()" style="font-size:16px;color:#4338ca;font-weight:900"></div>
+          </div>
+          <div class="fg"><label class="lbl">📝 नोट / विवरण</label><input id="iNt" class="inp" placeholder="उदा. 4 बोरी चावल, भूसी बाकी"></div>
+
+          <div class="fl" style="background:#f8fafc;border:1px solid #e2e8f0;padding:9px;border-radius:8px;margin-bottom:12px">
+            <div><div style="font-size:11px;color:#64748b;font-weight:700">अंतिम खाता स्थिति</div><div style="font-size:10.5px;color:#15803d;font-weight:700" id="lPaidSub">आज जमा: ₹0</div></div>
+            <div style="text-align:right"><div style="font-size:18px;font-weight:900;color:#dc2626" id="lFinDue">₹0</div><div style="font-size:10px;color:#94a3b8;font-weight:700" id="lFinTag">बाकी</div></div>
+          </div>
+          <button type="button" id="bSaveTx" class="btn" onclick="saveEntry()">💾 हिसाब सुरक्षित करें</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3B. कृषि मशीन मॉड्यूल -->
+  <div id="tabMachines" style="display:none">
+    <div class="card">
+      <div id="mcEBan" class="eban">
+        <span>✏️ पुरानी मशीन एंट्री एडिट हो रही है</span>
+        <button type="button" onclick="mcCancelEdit()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">रद्द</button>
+      </div>
+
+      <div id="mcBkABan" class="aban">
+        <span id="mcBkATxt">📅 मशीन बुकिंग चालू</span>
+        <button type="button" id="mcBkClrBtn" onclick="mcClearActBk(true)" style="background:#fff;border:1px solid #16a34a;color:#166534;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">हटाएँ</button>
+      </div>
+
+      <div class="fl" style="font-weight:800;font-size:14.5px;margin-bottom:9px;border-bottom:1px solid #f1f5f9;padding-bottom:7px;flex-wrap:wrap">
+        <span id="mcTitle">🚜 कृषि मशीन / जुताई-बुवाई एंट्री</span>
+        <div style="display:flex;gap:5px">
+          <button type="button" onclick="mcClearActBk(false);switchTab('booking')" style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:6px;padding:4px 8px;font-size:10.5px;font-weight:800;cursor:pointer">📅 बुकिंग</button>
+          <button type="button" id="btnMcRates" onclick="mcToggleRates()" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:4px 8px;font-size:10.5px;font-weight:800;cursor:pointer">⚙️ रेट कार्ड</button>
+        </div>
+      </div>
+
+      <div id="mcRateCardBox" style="display:none;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:10px;padding:10px;margin-bottom:11px">
+        <div class="fl" style="margin-bottom:7px">
+          <strong style="font-size:12px;color:#92400e">⚙️ सभी मशीनों की डिफ़ॉल्ट दरें (₹)</strong>
+          <button type="button" onclick="mcToggleRates()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">✕ बंद</button>
+        </div>
+        <div id="mcRateCardList"></div>
+        <button type="button" class="btn b-amb" onclick="mcSaveRateCard()" style="padding:8px;font-size:12px;margin-top:8px">💾 मशीन दरें सुरक्षित करें</button>
+      </div>
+
+      <div class="desk-grid-2">
+        <div>
+          <div class="fg">
+            <label class="lbl">ट्रैक्टर चुनें *</label>
+            <div class="trow">
+              <div class="trbtn act" id="mcTr1" onclick="mcSelTr(1)">🚜 <span id="mcLTr1">ट्रैक्टर 1</span></div>
+              <div class="trbtn" id="mcTr2" onclick="mcSelTr(2)">🚜 <span id="mcLTr2">ट्रैक्टर 2</span></div>
+            </div>
+          </div>
+
+          <div class="g2" style="margin-bottom:8px">
+            <div><label class="lbl">📅 तारीख</label><input type="date" id="mcDt" class="inp" style="font-weight:800"></div>
+            <div id="mcDrvWrap"><label class="lbl">👷 ड्राइवर / ऑपरेटर</label><select id="mcDrv" class="inp"></select></div>
+          </div>
+
+          <div class="fg">
+            <label class="lbl">ग्राहक का चयन *</label>
+            <div class="trow">
+              <button type="button" id="mcCMode1" class="tbtn act" onclick="mcSetCMode('select')">पुराने ग्राहक</button>
+              <button type="button" id="mcCMode2" class="tbtn" onclick="mcSetCMode('new')">➕ नया ग्राहक</button>
+            </div>
+            <div id="mcBxCOld"><select id="mcCust" class="inp" onchange="mcOnCustChg()"></select></div>
+            <div id="mcBxCNew" style="display:none;background:#f8fafc;padding:9px;border-radius:8px;border:1px solid #e2e8f0">
+              <input id="mcNcN" class="inp" placeholder="ग्राहक का पूरा नाम *" style="margin-bottom:7px">
+              <div class="g2"><input type="tel" id="mcNcP" class="inp" placeholder="मोबाइल नंबर"><input id="mcNcV" class="inp" placeholder="गाँव"></div>
+            </div>
+          </div>
+
+          <div class="fl" style="background:#f1f5f9;padding:7px 9px;border-radius:8px;font-size:12px;font-weight:700;margin-bottom:10px">
+            <span>ग्राहक का पुराना बकाया:</span>
+            <strong id="mcOldDue" style="color:#dc2626">₹0</strong>
+          </div>
+
+          <div class="pair" style="background:#f0f9ff;border-color:#bae6fd">
+            <div class="fl" style="margin-bottom:7px">
+              <span style="font-size:11.5px;font-weight:900;color:#0369a1">⚙️ मशीन / काम चुनें (एक या कॉम्बो)</span>
+              <button type="button" class="bsm" style="background:#0284c7" onclick="mcAddRow()">➕ और मशीन जोड़ें</button>
+            </div>
+            <div id="mcRowsBox"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="g2">
+            <div class="fg"><label class="lbl" style="color:#b45309">🏷️ छूट / राउंड-ऑफ (₹)</label><input type="number" step="1" id="mcDisc" class="inp" placeholder="0" onclick="chkOwn(this)" oninput="mcRecalc()" style="font-weight:800;color:#b45309"></div>
+            <div class="fg" id="mcDrvWageBox"><label class="lbl" style="color:#15803d">👷 ड्राइवर कमीशन (₹, यदि हो)</label><input type="number" step="1" id="mcDrvWage" class="inp" placeholder="0" onclick="chkOwn(this)" oninput="mcRecalc()" style="font-weight:800;color:#15803d"></div>
+          </div>
+
+          <div class="calc">
+            <div class="fl" style="margin-bottom:3px"><span>कुल मशीनें / काम:</span><strong id="mcSumCount">1 मशीन</strong></div>
+            <div class="fl" style="margin-bottom:3px"><span>कुल बिल राशि:</span><strong id="mcGross">₹0</strong></div>
+            <div class="fl" id="mcRowDisc" style="margin-bottom:3px;display:none;color:#b45309"><span>छूट:</span><strong id="mcDiscVal">-₹0</strong></div>
+            <div class="fl calt"><span>शुद्ध देय शुल्क:</span><span id="mcNetChg">₹0</span></div>
+          </div>
+
+          <div id="mcBxQr" class="qr">
+            <div style="font-size:12.5px;font-weight:800;color:#4338ca">📱 UPI QR कोड (स्कैन कराएँ)</div>
+            <img id="mcImgQr" src="" alt="UPI QR">
+            <button type="button" class="btn b-grn" id="mcAutoUpi" onclick="mcFillUpi()" style="padding:8px;font-size:12px">✓ पूरा शुल्क UPI में भरें</button>
+          </div>
+
+          <div class="g2">
+            <div class="fg"><label class="lbl">💵 नकद जमा (₹)</label><input type="number" id="mcCash" class="inp" placeholder="0" oninput="mcRecalc()" style="font-size:16px;color:#16a34a;font-weight:900"></div>
+            <div class="fg"><label class="lbl">📱 UPI जमा (₹)</label><input type="number" id="mcUpi" class="inp" placeholder="0" oninput="mcRecalc()" style="font-size:16px;color:#4338ca;font-weight:900"></div>
+          </div>
+
+          <div class="fg"><label class="lbl">📝 खेत / काम का विवरण (वैकल्पिक)</label><input id="mcNt" class="inp" placeholder="उदा. पश्चिम चक, नहर वाला खेत"></div>
+
+          <div class="fl" style="background:#f8fafc;border:1px solid #e2e8f0;padding:9px;border-radius:8px;margin-bottom:12px">
+            <div><div style="font-size:11px;color:#64748b;font-weight:700">अंतिम खाता स्थिति</div><div style="font-size:10.5px;color:#15803d;font-weight:700" id="mcPaidSub">आज जमा: ₹0</div></div>
+            <div style="text-align:right"><div style="font-size:18px;font-weight:900;color:#dc2626" id="mcFinDue">₹0</div><div style="font-size:10px;color:#94a3b8;font-weight:700" id="mcFinTag">बाकी</div></div>
+          </div>
+
+          <button type="button" id="mcBtnSave" class="btn b-ind" onclick="mcSave()">💾 कृषि कार्य सुरक्षित करें</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="mcHistoryCard">
+      <div class="fl" style="margin-bottom:8px;flex-wrap:wrap">
+        <span style="font-weight:800;font-size:13px">📋 हालिया कृषि मशीन रिकॉर्ड</span>
+        <select id="mcFilType" class="inp" onchange="mcRenderList()" style="width:auto;padding:5px 8px;font-size:11.5px"><option value="">सभी मशीनें</option></select>
+      </div>
+      <div id="mcWorkList"></div>
+    </div>
+  </div>
+
+  <!-- 4. टीम + दैनिक हाजिरी शीट -->
+  <div id="tabLabor" style="display:none">
+    <div class="card" style="background:#f0fdf4;border:1.5px solid #86efac">
+      <div class="fl" style="margin-bottom:7px;flex-wrap:wrap">
+        <span style="font-weight:900;font-size:13.5px;color:#166534">📋 दैनिक हाजिरी शीट (1-टैप)</span>
+        <input type="date" id="attDt" class="inp" onchange="renderAttendance()" style="width:auto;padding:5px 8px;font-size:12px;font-weight:800">
+      </div>
+      <div id="attList"></div>
+    </div>
+
+    <div class="desk-grid-2">
+      <div class="card">
+        <div id="wEBan" class="eban"><span>✏️ टीम सदस्य एडिट</span><button type="button" onclick="cancelEditW()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">रद्द</button></div>
+        <div id="wTitle" style="font-weight:800;font-size:14px;margin-bottom:9px">👷 नया टीम सदस्य / ड्राइवर जोड़ें</div>
+        <div class="g2" style="margin-bottom:8px"><input id="wN" class="inp" placeholder="नाम *"><input type="tel" id="wP" class="inp" placeholder="मोबाइल नंबर"></div>
+        <div class="fg">
+          <label class="lbl">पारिश्रमिक का प्रकार *</label>
+          <select id="wTp" class="inp" onchange="onWTp()">
+            <option value="quintal">केवल प्रति क्विंटल (₹15 / ₹10 / ₹5)</option>
+            <option value="fixed">केवल फिक्स रेट / ड्राइवर (दैनिक / मासिक)</option>
+            <option value="both">दोनों: ड्राइवर (फिक्स) + प्रति क्विंटल</option>
+          </select>
+        </div>
+        <div id="bxWQt" class="fg"><label class="lbl">प्रति क्विंटल दर (₹) *</label><input type="number" step="0.5" id="wRt" class="inp" placeholder="उदा. 15, 10 या 5"></div>
+        <div id="bxWFx" class="g2" style="display:none;margin-bottom:9px">
+          <div><label class="lbl">फिक्स राशि (₹) *</label><input type="number" step="10" id="wFRt" class="inp" placeholder="उदा. 400 / 12000"></div>
+          <div><label class="lbl">फिक्स अवधि</label><select id="wFPr" class="inp"><option value="दिन">प्रति दिन</option><option value="माह">प्रति माह</option><option value="फिक्स">एकमुश्त</option></select></div>
+        </div>
+        <button type="button" id="bSaveW" class="btn b-grn" onclick="saveWorker()">➕ टीम सदस्य सुरक्षित करें</button>
+      </div>
+      <div class="card">
+        <div class="fl" style="margin-bottom:8px"><span style="font-weight:800;font-size:13px">टीम व ड्राइवर पासबुक सूची</span><button type="button" onclick="loadFromCloud(false)" style="background:#e0f2fe;color:#0369a1;border:none;border-radius:6px;padding:4px 8px;font-size:10px;font-weight:800;cursor:pointer">🔄 शीट</button></div>
+        <div id="wList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. खाता + ग्राहक खेत GPS + उधार उम्र फ़िल्टर -->
+  <div id="tabCustomers" style="display:none">
+    <div class="desk-grid-2">
+      <div class="card">
+        <div id="cEBan" class="eban"><span>✏️ ग्राहक विवरण एडिट</span><button type="button" onclick="cancelEditC()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">रद्द</button></div>
+        <div id="cTitle" style="font-weight:800;font-size:14px;margin-bottom:9px">➕ नया ग्राहक जोड़ें</div>
+        <input id="cN" class="inp" placeholder="ग्राहक का नाम *" style="margin-bottom:7px">
+        <div class="g2" style="margin-bottom:7px"><input type="tel" id="cP" class="inp" placeholder="मोबाइल नंबर"><input id="cV" class="inp" placeholder="गाँव"></div>
+        <div class="qrow" style="margin-bottom:7px"><input type="number" step="0.5" id="cQ" class="inp" placeholder="धान मात्रा (उदा. 15/80)"><select id="cU" class="inp"><option value="कुंतल">कुंतल</option><option value="बोरी">बोरी</option></select></div>
+        <div class="fg">
+          <label class="lbl">📍 खेत / खलिहान GPS लोकेशन</label>
+          <div class="qrow">
+            <input id="cGps" class="inp" placeholder="GPS या Maps लिंक" style="font-size:12px">
+            <button type="button" class="bsm" style="background:#0284c7;padding:8px" onclick="captureGps('cGps')">📍 लोकेशन लें</button>
+          </div>
+        </div>
+        <div class="g2" style="margin-bottom:9px">
+          <div><label class="lbl">बकाया राशि (₹)</label><input type="number" id="cD" class="inp" placeholder="0"></div>
+          <div><label class="lbl">🔔 वसूली वादा तारीख</label><input type="date" id="cProm" class="inp"></div>
+        </div>
+        <button type="button" id="bSaveC" class="btn" onclick="saveCustomer()">ग्राहक सेव करें</button>
+      </div>
+
+      <div class="card">
+        <div class="fl" style="margin-bottom:8px">
+          <span style="font-weight:800;font-size:13px">ग्राहक सूची व वसूली</span>
+          <div style="display:flex;gap:5px">
+            <button type="button" onclick="openDuesSheet()" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:4px 7px;font-size:10px;font-weight:800;cursor:pointer">🖨️ बकाया शीट</button>
+            <button type="button" onclick="loadFromCloud(false)" style="background:#e0f2fe;color:#0369a1;border:none;border-radius:6px;padding:4px 7px;font-size:10px;font-weight:800;cursor:pointer">🔄 शीट</button>
+          </div>
+        </div>
+        <input id="cSrch" class="inp" placeholder="🔍 नाम, गाँव या मोबाइल खोजें..." oninput="renderCusts()" style="margin-bottom:7px">
+        <div class="g2" style="margin-bottom:6px;gap:6px">
+          <select id="fCVil" class="inp" onchange="renderCusts()" style="padding:7px;font-size:12px"><option value="">🏡 सभी गाँव</option></select>
+          <div style="display:flex;gap:4px">
+            <button type="button" id="bCFAll" class="tbtn act" onclick="setCFil('all')">सभी</button>
+            <button type="button" id="bCFDue" class="tbtn" onclick="setCFil('due')">🔴 बकाया</button>
+          </div>
+        </div>
+        <!-- उधार उम्र फ़िल्टर -->
+        <div class="g3" style="margin-bottom:8px;gap:5px">
+          <button type="button" id="bCF30" class="tbtn" onclick="setCFil('d30')" style="padding:5px 3px;font-size:10.5px">⏳ 30+ दिन</button>
+          <button type="button" id="bCF60" class="tbtn" onclick="setCFil('d60')" style="padding:5px 3px;font-size:10.5px">🔥 60+ दिन</button>
+          <button type="button" id="bCF90" class="tbtn" onclick="setCFil('d90')" style="padding:5px 3px;font-size:10.5px">🚨 90+ दिन</button>
+        </div>
+        <div id="cList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. डीजल ड्रम स्टॉक, पंप उधार, स्पेयर पार्ट्स व अन्य कमाई -->
+  <div id="tabExpenses" style="display:none">
+    <div id="drumStockBox" class="pmp-box" style="margin-bottom:11px"></div>
+
+    <div class="desk-grid-2">
+      <div class="card">
+        <div class="g4" style="margin-bottom:10px">
+          <button type="button" id="bExpM" class="tbtn act" onclick="setExpM('exp')" style="padding:7px 2px;font-size:10.5px">⛽ डीजल</button>
+          <button type="button" id="bPmpM" class="tbtn" onclick="setExpM('pump')" style="padding:7px 2px;font-size:10.5px">🛢️ पंप</button>
+          <button type="button" id="bPrtM" class="tbtn" onclick="setExpM('parts')" style="padding:7px 2px;font-size:10.5px">🔧 पार्ट्स</button>
+          <button type="button" id="bIncM" class="tbtn" onclick="setExpM('inc')" style="padding:7px 2px;font-size:10.5px">💰 कमाई</button>
+        </div>
+
+        <!-- 6A. डीजल व खर्च -->
+        <div id="pExp">
+          <div class="g2" style="margin-bottom:7px">
+            <div><label class="lbl">ट्रैक्टर / मिल</label><select id="eTr" class="inp"><option value="1">ट्रैक्टर 1</option><option value="2">ट्रैक्टर 2</option><option value="0">सामान्य / मिल</option></select></div>
+            <div><label class="lbl">माध्यम</label><select id="ePm" class="inp"><option value="नकद">💵 नकद</option><option value="UPI">📱 UPI</option><option value="पंप उधार">🛢️ पंप उधार</option><option value="ड्रम स्टॉक">🛢️ ड्रम स्टॉक</option></select></div>
+          </div>
+          <div class="g2" style="margin-bottom:7px">
+            <div><label class="lbl">श्रेणी</label><select id="eCat" class="inp" onchange="togLtr()"><option value="डीजल">डीजल ⛽</option><option value="मोबिल/सर्विसिंग">मोबिल/सर्विसिंग 🛠️</option><option value="मरम्मत">मरम्मत ⚙️</option><option value="टीम भुगतान">टीम भुगतान</option><option value="अन्य">अन्य</option></select></div>
+            <div><label class="lbl">राशि (₹) *</label><input type="number" id="eAmt" class="inp" placeholder="रुपये"></div>
+          </div>
+          <div id="bxLtr" class="fg"><label class="lbl">डीजल मात्रा (लीटर)</label><input type="number" step="0.5" id="eLtr" class="inp" placeholder="उदा. 10 / 15.5"></div>
+          <input id="eNt" class="inp" placeholder="विवरण" style="margin-bottom:9px">
+          <button type="button" class="btn b-red" onclick="saveExp()">खर्च व डीजल सेव करें</button>
+        </div>
+
+        <!-- 6B. पंप उधार खाता -->
+        <div id="pPump" style="display:none">
+          <div class="pmp-box">
+            <div style="font-size:11.5px;font-weight:900;color:#854d0e;margin-bottom:5px">🛢️ पेट्रोल पंप उधार सार</div>
+            <div class="g3" style="text-align:center">
+              <div><div style="font-size:9.5px;color:#713f12">कुल डीजल</div><strong style="font-size:12.5px" id="pmpTotL">0 L</strong><div style="font-size:9.5px;color:#b45309" id="pmpTotB">₹0</div></div>
+              <div><div style="font-size:9.5px;color:#713f12">कुल भुगतान</div><strong style="font-size:12.5px;color:#16a34a" id="pmpTotP">₹0</strong></div>
+              <div><div style="font-size:9.5px;color:#713f12">पंप बाकी</div><strong style="font-size:13.5px;color:#dc2626" id="pmpBal">₹0</strong></div>
+            </div>
+          </div>
+          <div class="g2" style="margin-bottom:7px">
+            <div><label class="lbl">प्रकार चुनें</label><select id="pmpTp" class="inp" onchange="onPmpTpChg()"><option value="buy">🛢️ डीजल खरीद (उधार/ड्रम)</option><option value="pay">💸 पंप को भुगतान</option></select></div>
+            <div><label class="lbl">📅 तारीख</label><input type="date" id="pmpDt" class="inp"></div>
+          </div>
+          <div class="fg"><label class="lbl">पंप का नाम</label><input id="pmpNm" class="inp" placeholder="उदा. भारत पेट्रोलियम गहमर"></div>
+          <div id="bxPmpBuy" class="g2" style="margin-bottom:7px">
+            <div><label class="lbl">मात्रा (लीटर)</label><input type="number" step="0.5" id="pmpLtr" class="inp" placeholder="उदा. 50 / 200" oninput="calcPmpAmt()"></div>
+            <div><label class="lbl">दर (₹/लीटर)</label><input type="number" step="0.1" id="pmpRt" class="inp" placeholder="उदा. 88" oninput="calcPmpAmt()"></div>
+          </div>
+          <div class="g2" style="margin-bottom:7px">
+            <div><label class="lbl">कुल राशि (₹) *</label><input type="number" id="pmpAmt" class="inp" placeholder="रुपये" style="font-weight:900"></div>
+            <div><label class="lbl">माध्यम</label><select id="pmpMd" class="inp"><option value="उधार">उधार</option><option value="नकद">💵 नकद</option><option value="UPI">📱 UPI</option></select></div>
+          </div>
+          <input id="pmpNt" class="inp" placeholder="विवरण (उदा. 1 ड्रम डीजल / बिल जमा)" style="margin-bottom:9px">
+          <button type="button" class="btn b-amb" onclick="savePumpEntry()">✓ पंप खाता एंट्री सेव करें</button>
+        </div>
+
+        <!-- 6C. स्पेयर पार्ट्स, बेयरिंग व बेल्ट स्टॉक -->
+        <div id="pParts" style="display:none">
+          <div class="fl" style="margin-bottom:8px;flex-wrap:wrap">
+            <span id="ptLowBadge" style="font-size:10.5px;font-weight:900;padding:3px 7px;border-radius:6px;background:#dcfce7;color:#15803d">✅ स्टॉक ठीक</span>
+            <button type="button" class="bsm" style="background:#2563eb;padding:6px 10px" onclick="togglePartForm()">➕ नया पार्ट / बेयरिंग / बेल्ट</button>
+          </div>
+
+          <div id="ptFormBox" style="display:none;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;margin-bottom:10px">
+            <div id="ptEBan" class="eban"><span>✏️ पार्ट एडिट हो रहा है</span><button type="button" onclick="cancelEditPart()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:800">रद्द</button></div>
+            <div id="ptFormTitle" style="font-size:12.5px;font-weight:900;color:#1e40af;margin-bottom:7px">➕ नया पार्ट / बेयरिंग / बेल्ट जोड़ें</div>
+            <div class="g2" style="margin-bottom:6px">
+              <div><label class="lbl">श्रेणी *</label><select id="ptCat" class="inp" style="padding:7px;font-size:12.5px"><option value="ट्रैक्टर">🚜 ट्रैक्टर</option><option value="धान मशीन">🌾 धान मशीन</option><option value="बेयरिंग">⚙️ बेयरिंग</option><option value="बेल्ट">〰️ बेल्ट</option><option value="अन्य मशीन">🔧 अन्य मशीन</option></select></div>
+              <div><label class="lbl">साइज / नंबर</label><input id="ptSize" class="inp" placeholder="उदा. 6205 / B-56 / 15W40" style="padding:7px;font-size:12.5px"></div>
+            </div>
+            <div class="fg"><label class="lbl">पार्ट का नाम *</label><input id="ptName" class="inp" placeholder="उदा. पॉलिशर रबर / बेयरिंग / रोला / बेल्ट" style="padding:7px;font-size:12.5px"></div>
+            <div class="g3" style="margin-bottom:6px">
+              <div><label class="lbl">स्टॉक मात्रा</label><input type="number" step="0.5" id="ptQty" class="inp" placeholder="0" style="padding:7px;font-size:12.5px"></div>
+              <div><label class="lbl">इकाई</label><select id="ptUnit" class="inp" style="padding:7px;font-size:12.5px"><option value="पीस">पीस</option><option value="सेट">सेट</option><option value="लीटर">लीटर</option><option value="मीटर">मीटर</option><option value="किग्रा">किग्रा</option></select></div>
+              <div><label class="lbl">कम अलर्ट</label><input type="number" id="ptMin" class="inp" placeholder="2" style="padding:7px;font-size:12.5px"></div>
+            </div>
+            <div class="g2" style="margin-bottom:8px">
+              <div><label class="lbl">अनुमानित दर (₹)</label><input type="number" id="ptRate" class="inp" placeholder="0" style="padding:7px;font-size:12.5px"></div>
+              <div><label class="lbl">नोट / विवरण</label><input id="ptNote" class="inp" placeholder="कहाँ लगता है" style="padding:7px;font-size:12.5px"></div>
+            </div>
+            <button type="button" id="bSavePt" class="btn b-grn" onclick="savePart()" style="padding:9px;font-size:12.5px">💾 पार्ट सुरक्षित करें</button>
+          </div>
+
+          <div class="qrow" style="margin-bottom:8px">
+            <input id="ptSrch" class="inp" placeholder="🔍 नाम, बेयरिंग नं या बेल्ट खोजें..." oninput="renderParts()" style="padding:7px;font-size:12px">
+            <select id="ptFilCat" class="inp" onchange="renderParts()" style="padding:7px;font-size:12px">
+              <option value="">सभी श्रेणी</option>
+              <option value="ट्रैक्टर">ट्रैक्टर</option>
+              <option value="धान मशीन">धान मशीन</option>
+              <option value="बेयरिंग">बेयरिंग</option>
+              <option value="बेल्ट">बेल्ट</option>
+              <option value="अन्य मशीन">अन्य मशीन</option>
+            </select>
+          </div>
+          <div id="ptStockList"></div>
+        </div>
+
+        <!-- 6D. अन्य कमाई -->
+        <div id="pInc" style="display:none">
+          <div class="g2" style="margin-bottom:7px">
+            <div><label class="lbl">ट्रैक्टर / मिल</label><select id="inTr" class="inp"><option value="0">सामान्य / मिल</option><option value="1">ट्रैक्टर 1</option><option value="2">ट्रैक्टर 2</option></select></div>
+            <div><label class="lbl">माध्यम</label><select id="inPm" class="inp"><option value="नकद">💵 नकद</option><option value="UPI">📱 UPI</option></select></div>
+          </div>
+          <div class="g2" style="margin-bottom:7px">
+            <div><label class="lbl">श्रेणी</label><select id="inCat" class="inp"><option value="भूसी बिक्री">भूसी बिक्री 🌾</option><option value="कनकी/चावल बिक्री">कनकी/चावल</option><option value="अन्य मिल कमाई">अन्य कमाई</option></select></div>
+            <div><label class="lbl">प्राप्त राशि (₹) *</label><input type="number" id="inAmt" class="inp" placeholder="रुपये"></div>
+          </div>
+          <input id="inNt" class="inp" placeholder="विवरण (उदा. 20 बोरी भूसी)" style="margin-bottom:9px">
+          <button type="button" class="btn b-grn" onclick="saveInc()">✓ अन्य कमाई सेव करें</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:800;font-size:13px;margin-bottom:7px" id="eListT">हालिया खर्च व डीजल रिकॉर्ड</div>
+        <div id="eList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. रिपोर्ट + मशीन-वार कमाई ग्राफ़ -->
+  <div id="tabReports" style="display:none">
+    <div class="card">
+      <div class="fl" style="margin-bottom:9px">
+        <span style="font-weight:900;font-size:14px">📊 व्यवसाय व मुनाफा रिपोर्ट</span>
+        <button type="button" onclick="switchTab('dashboard')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer">← होम</button>
+      </div>
+      <div class="g4" style="margin-bottom:10px">
+        <button type="button" class="chip act" id="rpToday" onclick="setRepP('today')">आज</button>
+        <button type="button" class="chip" id="rpWeek" onclick="setRepP('week')">7 दिन</button>
+        <button type="button" class="chip" id="rpMonth" onclick="setRepP('month')">इस माह</button>
+        <button type="button" class="chip" id="rpSeason" onclick="setRepP('season')">पूरा सीज़न</button>
+      </div>
+      <div class="desk-grid-2">
+        <div>
+          <div class="g2" style="margin-bottom:9px">
+            <div class="stat"><div class="slbl">कुल कुटाई</div><div class="sval" id="rTn">0 टीना</div><div class="ssub" id="rQt">0.00 कुंतल</div></div>
+            <div class="stat"><div class="slbl">कुल कार्य कमाई</div><div class="sval" style="color:#16a34a" id="rCh">₹0</div><div class="ssub" id="rPd">जमा: ₹0</div></div>
+            <div class="stat"><div class="slbl">अन्य कमाई (भूसी)</div><div class="sval" style="color:#0284c7" id="rInc">₹0</div><div class="ssub" id="rRec">वसूली: ₹0</div></div>
+            <div class="stat"><div class="slbl">कुल खर्च</div><div class="sval" style="color:#dc2626" id="rExp">₹0</div><div class="ssub" id="rDsl">डीजल: 0 L</div></div>
+          </div>
+          <div class="fl" style="background:#1e3a8a;color:#fff;padding:11px;border-radius:10px;margin-bottom:11px">
+            <div><div style="font-size:12px;font-weight:700">शुद्ध बचत (कुल आय − कुल खर्च)</div><div style="font-size:9.5px;opacity:.8">कुटाई + मशीन + अन्य कमाई − कुल खर्च</div></div>
+            <span style="font-size:20px;font-weight:900;color:#4ade80" id="rProf">₹0</span>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:12px;font-weight:900;color:#334155;margin-bottom:6px">🚜 ट्रैक्टर-वार तुलना व डीजल औसत</div>
+          <div class="g2" style="margin-bottom:11px">
+            <div class="tcard t1"><span class="ttag" id="rT1N">ट्रैक्टर 1</span><div class="tmet"><span>कुंतल:</span><strong id="rT1Q">0 Qtl</strong></div><div class="tmet"><span>कमाई:</span><strong style="color:#16a34a" id="rT1E">₹0</strong></div><div class="tmet"><span>डीजल:</span><strong style="color:#d97706" id="rT1D">0 L</strong></div><div class="tmet"><span>औसत:</span><strong style="color:#0369a1" id="rT1A">0 L/Qtl</strong></div><div class="tmet" style="border-top:1px solid #e2e8f0;padding-top:3px"><span>बचत:</span><strong style="color:#1e40af" id="rT1Net">₹0</strong></div></div>
+            <div class="tcard t2"><span class="ttag" id="rT2N">ट्रैक्टर 2</span><div class="tmet"><span>कुंतल:</span><strong id="rT2Q">0 Qtl</strong></div><div class="tmet"><span>कमाई:</span><strong style="color:#16a34a" id="rT2E">₹0</strong></div><div class="tmet"><span>डीजल:</span><strong style="color:#d97706" id="rT2D">0 L</strong></div><div class="tmet"><span>औसत:</span><strong style="color:#0369a1" id="rT2A">0 L/Qtl</strong></div><div class="tmet" style="border-top:1px solid #e2e8f0;padding-top:3px"><span>बचत:</span><strong style="color:#6b21a8" id="rT2Net">₹0</strong></div></div>
+          </div>
+
+          <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px">
+            <div style="font-size:12px;font-weight:900;color:#1e293b;margin-bottom:8px">📈 मशीन-वार कमाई व हिस्सा ग्राफ़</div>
+            <div id="mcChartBox"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. सेटिंग -->
+  <div id="tabSettings" style="display:none">
+    <div class="desk-grid-2">
+      <div class="card">
+        <div style="font-weight:800;font-size:14px;margin-bottom:10px">🚜 ट्रैक्टर, दर व सर्विसिंग सेटिंग</div>
+        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px;margin-bottom:8px"><strong style="color:#1e40af;font-size:11.5px">ट्रैक्टर 1:</strong><div class="g2" style="margin-top:5px"><input id="stT1M" class="inp" placeholder="मॉडल"><input id="stT1V" class="inp" placeholder="गाड़ी नं"></div></div>
+        <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:8px;padding:9px;margin-bottom:9px"><strong style="color:#5b21b6;font-size:11.5px">ट्रैक्टर 2:</strong><div class="g2" style="margin-top:5px"><input id="stT2M" class="inp" placeholder="मॉडल"><input id="stT2V" class="inp" placeholder="गाड़ी नं"></div></div>
+        <div class="fg"><label class="lbl">दुकान का नाम</label><input id="stShop" class="inp"></div>
+        <div class="fg"><label class="lbl">UPI ID</label><input id="stUpi" class="inp"></div>
+        <div class="g2">
+          <div class="fg"><label class="lbl">1 टीना वजन (Kg)</label><input type="number" step="0.5" id="stKg" class="inp"></div>
+          <div class="fg"><label class="lbl">कुटाई दर (₹/कुंतल)</label><input type="number" id="stRt" class="inp"></div>
+        </div>
+        <div class="g2">
+          <div class="fg"><label class="lbl">🛠️ सर्विसिंग सीमा (Qtl)</label><input type="number" id="stSrv" class="inp" placeholder="100"></div>
+          <div class="fg"><label class="lbl">🛢️ डिफ़ॉल्ट पंप नाम</label><input id="stPump" class="inp" placeholder="पेट्रोल पंप"></div>
+        </div>
+        <div class="g2" style="background:#fef2f2;border:1px solid #fecaca;padding:8px;border-radius:8px;margin-bottom:10px">
+          <div><label class="lbl" style="color:#991b1b">👑 मालिक पासवर्ड</label><input id="stPO" class="inp"></div>
+          <div><label class="lbl" style="color:#991b1b">👷 टीम पासवर्ड</label><input id="stPS" class="inp"></div>
+        </div>
+        <button type="button" class="btn b-dk" onclick="saveSettings()" style="margin-bottom:8px">सेटिंग्स सुरक्षित करें</button>
+        <button type="button" class="btn b-amb" onclick="openHourModal()">⏱️ ट्रैक्टर घंटा-मीटर व पार्ट्स सर्विसिंग</button>
+      </div>
+
+      <div>
+        <div class="card" style="background:#f5f3ff;border-color:#ddd6fe;text-align:center">
+          <div style="font-weight:900;font-size:13.5px;color:#5b21b6;margin-bottom:3px">📲 ट्रैक्टर QR सेल्फ-बुकिंग कोड</div>
+          <div style="font-size:10.5px;color:#64748b;margin-bottom:7px">प्रिंट करके ट्रैक्टर पर चिपकाएँ — किसान खुद बुकिंग भेजेंगे</div>
+          <input id="stUrl" class="inp" placeholder="https://theprofessorst.github.io/sanjay-agri/" oninput="updBookQr()" style="font-size:11px;margin-bottom:7px">
+          <img id="imgBkQr" src="" alt="QR" style="width:145px;height:145px;margin:4px auto;display:block;border-radius:8px;background:#fff;border:1px solid #c4b5fd">
+          <div id="lBkQr" style="font-size:10px;color:#6b7280;word-break:break-all;margin:4px 0 8px"></div>
+          <button type="button" class="btn b-pur" onclick="openQrPoster()" style="padding:10px;font-size:13px">🖨️ ट्रैक्टर QR पोस्टर प्रिंट करें (A4/A5)</button>
+        </div>
+
+        <div class="card" style="background:#fef2f2;border-color:#fecaca">
+          <div style="font-weight:900;font-size:13.5px;color:#991b1b;margin-bottom:3px">📦 सीज़न क्लोज़िंग (नया सीज़न शुरू करें)</div>
+          <div style="font-size:11px;color:#7f1d1d;margin-bottom:8px">पूरा डेटा Drive में सुरक्षित होगा और ग्राहकों, पंप, पार्ट्स, कागज़ात व ड्रम डीजल का शेष अगले सीज़न में आगे बढ़ जाएगा।</div>
+          <input id="sClsN" class="inp" placeholder="सीज़न नाम (उदा. खरीफ_2026)" style="margin-bottom:8px">
+          <button type="button" class="btn" style="background:#b91c1c;font-size:13px" onclick="closeSeason()">📦 सीज़न क्लोज़ करें व नया शुरू करें</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Navigation -->
+<nav class="nav">
+  <button type="button" class="ni" id="navDashboard" onclick="navClk('dashboard')"><span class="nic">🏠</span>होम</button>
+  <button type="button" class="ni" id="navBooking" onclick="navClk('booking')"><span class="nic">📅</span>बुकिंग</button>
+  <button type="button" class="ni act" id="navNewEntry" onclick="navClk('newEntry')"><span class="nic">➕</span>कुटाई</button>
+  <button type="button" class="ni" id="navMachines" onclick="navClk('machines')"><span class="nic">🚜</span>मशीन</button>
+  <button type="button" class="ni" id="navLabor" onclick="navClk('labor')"><span class="nic">👷</span>टीम</button>
+  <button type="button" class="ni" id="navCustomers" onclick="navClk('customers')"><span class="nic">👥</span>खाता</button>
+  <button type="button" class="ni" id="navExpenses" onclick="navClk('expenses')"><span class="nic">⛽</span>डीजल</button>
+  <button type="button" class="ni" id="navSettings" onclick="navClk('settings')"><span class="nic">⚙️</span>सेटिंग</button>
+</nav>
+
+<!-- PARTS ACTION MODAL (BUY / FIT TO MACHINE) -->
+<div id="partActModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;margin-bottom:3px" id="paTtl">पार्ट्स अपडेट</div>
+  <div style="font-size:11.5px;color:#64748b;margin-bottom:9px" id="paSub"></div>
+  <div class="g2" style="margin-bottom:8px">
+    <div><label class="lbl">📅 तारीख *</label><input type="date" id="paDt" class="inp" style="font-weight:800"></div>
+    <div><label class="lbl">मात्रा *</label><input type="number" step="0.5" id="paQty" class="inp" oninput="recalcPartActAmt()" style="font-size:16px;font-weight:900;color:#2563eb"></div>
+  </div>
+
+  <div id="paInWrap">
+    <div class="g2" style="margin-bottom:8px">
+      <div><label class="lbl">कुल खरीद राशि (₹)</label><input type="number" id="paAmt" class="inp" placeholder="0" style="font-weight:900;color:#16a34a"></div>
+      <div><label class="lbl">माध्यम</label><select id="paPm" class="inp"><option value="नकद">💵 नकद</option><option value="UPI">📱 UPI</option><option value="उधार">उधार</option></select></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#334155;margin-bottom:9px;cursor:pointer">
+      <input type="checkbox" id="paAddExp" checked style="width:16px;height:16px"> इस खरीद को आज के खर्च (मरम्मत) में भी जोड़ें
+    </label>
+  </div>
+
+  <div id="paUseWrap" style="display:none">
+    <div class="fg"><label class="lbl">किस मशीन / ट्रैक्टर में लगाया? *</label><select id="paMach" class="inp" style="font-weight:800"></select></div>
+  </div>
+
+  <div class="fg"><label class="lbl">नोट / दुकान का नाम (वैकल्पिक)</label><input id="paNt" class="inp" placeholder="उदा. नया रबर बदला / गुप्ता हार्डवेयर"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('partActModal')">रद्द</button><button type="button" class="btn" id="paBtn" onclick="cfmPartAct()" style="padding:9px;font-size:13px">✓ सेव करें</button></div>
+</div></div>
+
+<!-- TRACTOR HOUR METER MODAL -->
+<div id="hourModal" class="ov"><div class="mbox">
+  <div class="fl" style="margin-bottom:8px;border-bottom:1px solid #e2e8f0;padding-bottom:6px">
+    <span style="font-weight:900;font-size:15px;color:#0f172a">⏱️ ट्रैक्टर घंटा-मीटर व सर्विसिंग</span>
+    <button type="button" onclick="hide('hourModal')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 9px;font-weight:800;cursor:pointer">✕</button>
+  </div>
+  <div class="g2" style="margin-bottom:8px">
+    <div><label class="lbl" id="hmT1Lbl">ट्रैक्टर 1 (घंटे)</label><input type="number" id="hmT1Cur" class="inp" style="font-weight:900;color:#1d4ed8"></div>
+    <div><label class="lbl" id="hmT2Lbl">ट्रैक्टर 2 (घंटे)</label><input type="number" id="hmT2Cur" class="inp" style="font-weight:900;color:#7c3aed"></div>
+  </div>
+  <div style="font-size:10.5px;font-weight:800;color:#475569;margin-bottom:4px">सर्विसिंग सीमा (कितने घंटे पर अलर्ट आए):</div>
+  <div class="g2" style="margin-bottom:9px">
+    <div><label class="lbl" style="font-size:10px">🛢️ मोबिल ऑयल</label><input type="number" id="hmLimMob" class="inp" style="padding:6px"></div>
+    <div><label class="lbl" style="font-size:10px">⚙️ हाइड्रोलिक</label><input type="number" id="hmLimHyd" class="inp" style="padding:6px"></div>
+    <div><label class="lbl" style="font-size:10px">🌬️ एयर फ़िल्टर</label><input type="number" id="hmLimFil" class="inp" style="padding:6px"></div>
+    <div><label class="lbl" style="font-size:10px">🔪 रोटावेटर ब्लेड</label><input type="number" id="hmLimBld" class="inp" style="padding:6px"></div>
+  </div>
+  <button type="button" class="btn" onclick="saveHourMeters()" style="padding:9px;font-size:13px;margin-bottom:10px">💾 घंटे व सीमा अपडेट करें</button>
+  <div id="hmGrid"></div>
+</div></div>
+
+<!-- DRUM FILL TO TRACTOR MODAL -->
+<div id="drumFillModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;color:#1e40af;margin-bottom:3px">⛽ ड्रम स्टॉक से ट्रैक्टर में डीजल</div>
+  <div style="font-size:11px;color:#64748b;margin-bottom:9px" id="dfRateHint"></div>
+  <div class="fg"><label class="lbl">ट्रैक्टर चुनें *</label><select id="dfTr" class="inp"><option value="1">ट्रैक्टर 1</option><option value="2">ट्रैक्टर 2</option></select></div>
+  <div class="fg"><label class="lbl">कितना लीटर डाला? *</label><input type="number" step="0.5" id="dfLtr" class="inp" placeholder="उदा. 15" style="font-size:17px;font-weight:900;color:#2563eb"></div>
+  <div class="fg"><label class="lbl">विवरण (वैकल्पिक)</label><input id="dfNt" class="inp" placeholder="उदा. सुबह जुताई से पहले"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('drumFillModal')">रद्द</button><button type="button" class="btn" onclick="saveDrumFill()" style="padding:9px;font-size:13px">✓ स्टॉक से घटाएँ</button></div>
+</div></div>
+
+<!-- DRUM OPENING STOCK MODAL -->
+<div id="drumOpModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;color:#0f172a;margin-bottom:8px">🛢️ ड्रम शुरुआती स्टॉक सेट करें</div>
+  <div class="fg"><label class="lbl">अभी ड्रम में मौजूद डीजल (लीटर)</label><input type="number" step="0.5" id="doLtr" class="inp" style="font-weight:900"></div>
+  <div class="fg"><label class="lbl">औसत डीजल दर (₹/लीटर)</label><input type="number" step="0.5" id="doRt" class="inp" style="font-weight:900"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('drumOpModal')">रद्द</button><button type="button" class="btn b-dk" onclick="saveDrumOp()" style="padding:9px;font-size:13px">✓ सेव करें</button></div>
+</div></div>
+
+<!-- PRINTABLE PASSBOOK / DUES MODAL -->
+<div id="pbModal" class="ov"><div class="mbox">
+  <div id="pbArea">
+    <div style="text-align:center;border-bottom:2px solid #1e293b;padding-bottom:7px;margin-bottom:9px">
+      <div style="font-size:16px;font-weight:900;color:#1e3a8a" id="pbShop"></div>
+      <div style="font-size:11px;font-weight:700;color:#475569" id="pbSub"></div>
+      <div style="font-size:10px;color:#64748b" id="pbDt"></div>
+    </div>
+    <div id="pbHdr" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;margin-bottom:9px;font-size:12px">
+      <div class="fl"><span><strong>नाम:</strong> <span id="pbNm"></span></span><span id="pbPh" style="color:#475569"></span></div>
+      <div style="font-size:10.5px;color:#334155;margin-top:2px" id="pbInf"></div>
+    </div>
+    <div id="pbGrid" class="g3" style="margin-bottom:9px;text-align:center">
+      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:5px"><div style="font-size:9px;color:#1e40af;font-weight:700" id="pbL1">बनी</div><div style="font-size:13.5px;font-weight:900;color:#1e3a8a" id="pbS1">₹0</div></div>
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px"><div style="font-size:9px;color:#166534;font-weight:700" id="pbL2">जमा</div><div style="font-size:13.5px;font-weight:900;color:#15803d" id="pbS2">₹0</div></div>
+      <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:5px"><div style="font-size:9px;color:#991b1b;font-weight:700">बाकी</div><div style="font-size:13.5px;font-weight:900;color:#dc2626" id="pbSB">₹0</div></div>
+    </div>
+    <table class="pbt"><thead><tr id="pbTh"></tr></thead><tbody id="pbTb"></tbody></table>
+    <div class="fl" style="margin-top:15px;font-size:10px;color:#64748b;padding-top:10px;border-top:1px dashed #cbd5e1"><span id="pbSign">हस्ताक्षर</span><span>हस्ताक्षर (मालिक)</span></div>
+  </div>
+  <div class="nopr" style="display:flex;flex-direction:column;gap:7px;margin-top:11px">
+    <div class="g2"><button type="button" class="btn b-dk" onclick="printPassbook()" style="padding:9px;font-size:12px">🖨️ प्रिंट / PDF</button><a id="pbWa" href="#" target="_blank" class="btn b-wa" style="padding:9px;font-size:12px">💬 WhatsApp</a></div>
+    <button type="button" class="tbtn" onclick="hide('pbModal')" style="padding:9px">✕ बंद करें</button>
+  </div>
+</div></div>
+
+<!-- PRINTABLE TRACTOR QR POSTER MODAL -->
+<div id="posterModal" class="ov"><div class="mbox">
+  <div id="posterArea">
+    <div class="poster-sheet">
+      <div class="poster-hdr">
+        <div style="font-size:26px">🚜🌾</div>
+        <div style="font-size:20px;font-weight:900" id="pstShop">संजय एग्रीकल्चर वर्क्स</div>
+        <div style="font-size:12px;opacity:.92;margin-top:2px">धान कुटाई व कृषि मशीन ऑनलाइन बुकिंग</div>
+      </div>
+      <div style="font-size:14px;font-weight:900;color:#1e293b">👇 फोन से QR स्कैन करें व अपना नंबर बुक करें 👇</div>
+      <img id="pstQr" class="poster-qr" src="" alt="Tractor Booking QR">
+      <div class="poster-steps">
+        <strong>कैसे बुक करें:</strong><br>
+        1️⃣ अपने फोन के कैमरे या Google Lens से ऊपर का QR स्कैन करें।<br>
+        2️⃣ अपना नाम, गाँव, मशीन और मनपसंद तारीख भरकर भेज दें।<br>
+        3️⃣ आपको तुरंत समय और नंबर की जानकारी मिल जाएगी।
+      </div>
+      <div class="poster-foot" id="pstPhone">📞 संपर्क: 9140606330</div>
+    </div>
+  </div>
+  <div class="nopr" style="display:flex;flex-direction:column;gap:7px;margin-top:11px">
+    <button type="button" class="btn b-dk" onclick="printPoster()" style="padding:10px;font-size:13px">🖨️ पोस्टर प्रिंट / PDF सेव करें</button>
+    <button type="button" class="tbtn" onclick="hide('posterModal')" style="padding:9px">✕ बंद करें</button>
+  </div>
+</div></div>
+
+<!-- PROMISE DATE MODAL -->
+<div id="promModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;color:#c2410c;margin-bottom:3px">🔔 वसूली की वादा तारीख सेट करें</div>
+  <div style="font-size:12px;color:#64748b;margin-bottom:9px" id="promSub"></div>
+  <div class="fg"><label class="lbl">तारीख चुनें (हटाने के लिए खाली छोड़ें)</label><input type="date" id="promDt" class="inp" style="font-weight:800"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('promModal')">रद्द</button><button type="button" class="btn b-amb" onclick="savePromDate()" style="padding:9px;font-size:13px">✓ सेव करें</button></div>
+</div></div>
+
+<!-- CUSTOMER PAY MODAL -->
+<div id="cpModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;color:#15803d;margin-bottom:3px">💰 ग्राहक बकाया जमा</div>
+  <div style="font-size:12px;color:#64748b;margin-bottom:9px" id="cpSub"></div>
+  <div class="fg"><label class="lbl">📅 तारीख *</label><input type="date" id="cpDt" class="inp" style="font-weight:800"></div>
+  <div class="g2" style="margin-bottom:8px">
+    <div><label class="lbl">💵 नकद (₹)</label><input type="number" step="0.5" id="cpCs" class="inp" style="font-size:16px;font-weight:900;color:#16a34a"></div>
+    <div><label class="lbl">📱 UPI (₹)</label><input type="number" step="0.5" id="cpUp" class="inp" style="font-size:16px;font-weight:900;color:#4338ca"></div>
+  </div>
+  <div class="fg"><label class="lbl">विवरण</label><input id="cpNt" class="inp" placeholder="उदा. पुराना बकाया प्राप्त"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('cpModal')">रद्द</button><button type="button" class="btn b-grn" onclick="cfmCPay()" style="padding:9px;font-size:13px">✓ जमा करें</button></div>
+</div></div>
+
+<!-- WORKER ACTION MODAL -->
+<div id="waModal" class="ov"><div class="mbox">
+  <div style="font-weight:900;font-size:15px;margin-bottom:3px" id="waTtl">टीम भुगतान</div>
+  <div style="font-size:12px;color:#64748b;margin-bottom:9px" id="waSub"></div>
+  <div class="fg"><label class="lbl">📅 तारीख *</label><input type="date" id="waDt" class="inp" style="font-weight:800"></div>
+  <div class="fg"><label class="lbl">राशि (₹) *</label><input type="number" step="0.5" id="waAmt" class="inp" style="font-size:17px;font-weight:900;text-align:center"></div>
+  <div class="fg" id="waMdBox"><label class="lbl">माध्यम</label><select id="waMd" class="inp"><option value="नकद">💵 नकद</option><option value="UPI">📱 UPI</option></select></div>
+  <div class="fg"><label class="lbl">नोट</label><input id="waNt" class="inp"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('waModal')">रद्द</button><button type="button" class="btn" id="waBtn" onclick="cfmWAct()" style="padding:9px;font-size:13px">✓ सेव करें</button></div>
+</div></div>
+
+<!-- TEAM CONTACTS MODAL -->
+<div id="tmModal" class="ov"><div class="mbox">
+  <div class="fl" style="margin-bottom:9px;border-bottom:1px solid #e2e8f0;padding-bottom:7px"><span style="font-weight:900;font-size:15px">📞 टीम संपर्क नंबर</span><button type="button" onclick="hide('tmModal')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 9px;font-weight:800;cursor:pointer">✕</button></div>
+  <div id="tmList" style="margin-bottom:10px"></div>
+  <div id="tmForm" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:9px">
+    <div id="tmEBan" class="eban" style="padding:4px 7px;font-size:11px"><span>✏️ नंबर एडिट</span><button type="button" onclick="cancelEditTm()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:4px;padding:1px 5px;font-size:10px">रद्द</button></div>
+    <div style="font-size:11.5px;font-weight:800;margin-bottom:5px" id="tmFTtl">➕ नया सदस्य जोड़ें</div>
+    <input id="tmN" class="inp" placeholder="नाम *" style="margin-bottom:6px;padding:7px 9px;font-size:13px">
+    <div class="g2" style="margin-bottom:7px"><input type="tel" id="tmP" class="inp" placeholder="मोबाइल *" style="padding:7px 9px;font-size:13px"><input id="tmR" class="inp" placeholder="पद" style="padding:7px 9px;font-size:13px"></div>
+    <button type="button" id="bSaveTm" class="btn b-call" onclick="saveTm()" style="padding:8px;font-size:12.5px">💾 नंबर सेव करें</button>
+  </div>
+</div></div>
+
+<!-- BILL / RECEIPT MODAL -->
+<div id="billModal" class="ov"><div class="mbox" style="text-align:center">
+  <div style="font-size:30px;margin-bottom:5px">✅</div>
+  <div style="font-weight:800;font-size:15.5px;color:#166534;margin-bottom:3px" id="bmH">हिसाब सुरक्षित हो गया!</div>
+  <div style="font-size:11.5px;color:#64748b;margin-bottom:10px" id="bmS"></div>
+  <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:9px;text-align:left;font-size:12px;margin-bottom:12px;line-height:1.55" id="bmTxt"></div>
+  <div style="display:flex;flex-direction:column;gap:7px">
+    <button type="button" class="btn b-pur" onclick="generateReceiptPng()">🖼️ पक्की फोटो रसीद (PNG) शेयर / सेव</button>
+    <a id="bmWa" href="#" target="_blank" class="btn b-wa">💬 WhatsApp पर टेक्स्ट रसीद भेजें</a>
+    <a id="bmCl" href="#" class="btn b-call">📞 ग्राहक को फोन करें</a>
+    <button type="button" class="tbtn" onclick="closeBill()" style="padding:9px">✓ ठीक है</button>
+  </div>
+</div></div>
+
+<!-- LOGIN MODAL -->
+<div id="lgModal" class="ov"><div class="mbox">
+  <div style="font-weight:800;font-size:15px;text-align:center;margin-bottom:9px">लॉगिन (मालिक / टीम)</div>
+  <div class="trow"><button type="button" id="bLgO" class="tbtn act" onclick="setLgTp('owner')">👑 मालिक</button><button type="button" id="bLgS" class="tbtn" onclick="setLgTp('staff')">👷 टीम</button></div>
+  <div class="fg"><label class="lbl" id="lLgP">👑 मालिक पासवर्ड दर्ज करें</label><input type="password" id="iLgP" class="inp" placeholder="पासवर्ड" style="text-align:center;font-size:18px;letter-spacing:3px"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="hide('lgModal')">रद्द</button><button type="button" class="btn" onclick="verLg()" style="padding:9px;font-size:13px">लॉगिन</button></div>
+</div></div>
+
+<!-- CLEAN CUSTOM ALERT & CONFIRM -->
+<div id="alModal" class="ov"><div class="mbox" style="text-align:center;max-width:295px">
+  <div id="alIc" style="font-size:28px;margin-bottom:5px">🔒</div>
+  <div id="alMg" style="font-size:13.5px;font-weight:800;margin-bottom:12px;line-height:1.45;white-space:pre-line"></div>
+  <button type="button" class="btn" onclick="hide('alModal')" style="padding:9px">ठीक है</button>
+</div></div>
+
+<div id="cfModal" class="ov"><div class="mbox" style="text-align:center;max-width:305px">
+  <div style="font-size:26px;margin-bottom:5px">⚠️</div>
+  <div id="cfMg" style="font-size:13px;font-weight:800;margin-bottom:12px;line-height:1.45"></div>
+  <div class="g2"><button type="button" class="tbtn" onclick="ansCf(false)">नहीं</button><button type="button" class="btn b-red" onclick="ansCf(true)" style="padding:9px;font-size:13px">हाँ</button></div>
+</div></div>
+
+<!-- लोकल QR लाइब्रेरी + सभी मॉड्यूलर JS फ़ाइलें (v11 कैश-बस्टर सहित) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="config.js?v=11"></script>
+<script src="api-bridge.js?v=11"></script>
+<script src="js_core.js?v=11"></script>
+<script src="js_booking.js?v=11"></script>
+<script src="js_kutai.js?v=11"></script>
+<script src="js_khata.js?v=11"></script>
+<script src="js_reports.js?v=11"></script>
+<script src="js_machines.js?v=11"></script>
+<script src="js_pro.js?v=11"></script>
+<script src="js_parts.js?v=11"></script>
+<script src="js_suite.js?v=11"></script>
+<script>init();</script>
+</body>
+</html>
