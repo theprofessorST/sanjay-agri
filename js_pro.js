@@ -1,5 +1,5 @@
 /* =========================================================
- * js_pro.js — सभी प्रो फीचर्स + स्मार्ट ऑटो-सजेशन (नाम, मोबाइल, गाँव व नोट)
+ * js_pro.js — प्रो फीचर्स, स्मार्ट ऑटो-सजेशन व 1-दिन-1-फिक्स मजदूरी लॉक
  * ========================================================= */
 
 // --- 1. 100% ऑफलाइन Service Worker रजिस्ट्रेशन ---
@@ -29,9 +29,41 @@ function ensureProData() {
   }
 }
 
+// कृषि मशीन एंट्री सेव होने पर दैनिक फिक्स ड्राइवर की मजदूरी 1 दिन में 1 ही बार ऑटो जोड़ें
+function patchMcDailyFixed() {
+  if (typeof mcSave === "function" && !mcSave._dailyFixPatched) {
+    var _origMcSave = mcSave;
+    mcSave = function () {
+      var drvId = $("mcDrv") ? $("mcDrv").value : "";
+      var iso = ($("mcDt") && $("mcDt").value) ? $("mcDt").value : offISO(0);
+      var prevLen = (D.machineWorks || []).length;
+      var prevTopId = (D.machineWorks && D.machineWorks[0]) ? D.machineWorks[0].id : "";
+
+      _origMcSave();
+
+      var billOpened = $("billModal") && $("billModal").style.display === "flex";
+      var changed = (D.machineWorks || []).length !== prevLen ||
+        ((D.machineWorks && D.machineWorks[0]) ? D.machineWorks[0].id : "") !== prevTopId;
+
+      if ((billOpened || changed) && drvId && typeof ensureDailyFixedWageOnce === "function") {
+        var drv = (D.workers || []).find(function (x) { return x.id === drvId; });
+        if (drv && ensureDailyFixedWageOnce(drv, iso, dispISO(iso).s)) {
+          normW(); saveLoc();
+          if (typeof renderWList === "function") renderWList();
+          if (typeof renderAttendance === "function") renderAttendance();
+          if (typeof refDash === "function") refDash();
+          if (navigator.onLine && typeof syncCloud === "function") syncCloud(true);
+        }
+      }
+    };
+    mcSave._dailyFixPatched = true;
+  }
+}
+
 function proInit() {
   ensureProData();
   registerOfflineSW();
+  patchMcDailyFixed();
   if ($("attDt") && !$("attDt").value) $("attDt").value = offISO(0);
   renderDrumStock();
   renderHourAlerts();
@@ -55,7 +87,6 @@ function escSgHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-// हिंदी मात्रा हटाकर मिलते-जुलते शब्दों का सटीक मिलान
 function normSgStr(s) {
   return String(s || "")
     .toLowerCase()
@@ -364,26 +395,21 @@ function pickSmartSg(idx) {
 
 function initSmartSuggest() {
   var bindings = [
-    // बुकिंग फॉर्म
     { id: "bkN",   kind: "custName",  ctx: "booking" },
     { id: "bkP",   kind: "custPhone", ctx: "booking" },
     { id: "bkV",   kind: "village",   ctx: "booking" },
     { id: "bkNt",  kind: "note",      ctx: "booking" },
-    // कुटाई फॉर्म
     { id: "ncN",   kind: "custName",  ctx: "kutai" },
     { id: "ncP",   kind: "custPhone", ctx: "kutai" },
     { id: "ncV",   kind: "village",   ctx: "kutai" },
     { id: "iNt",   kind: "note",      ctx: "kutai" },
-    // कृषि मशीन फॉर्म
     { id: "mcNcN", kind: "custName",  ctx: "machine" },
     { id: "mcNcP", kind: "custPhone", ctx: "machine" },
     { id: "mcNcV", kind: "village",   ctx: "machine" },
     { id: "mcNt",  kind: "note",      ctx: "machine" },
-    // ग्राहक खाता फॉर्म
     { id: "cN",    kind: "custName",  ctx: "customer" },
     { id: "cP",    kind: "custPhone", ctx: "customer" },
     { id: "cV",    kind: "village",   ctx: "customer" },
-    // पंप व खर्च विवरण
     { id: "pmpNm", kind: "pump",      ctx: "pump" },
     { id: "eNt",   kind: "expNote",   ctx: "exp" }
   ];
@@ -649,7 +675,7 @@ function resetCompService(trKey, partKey) {
 }
 
 // =========================================================
-// 5. ड्राइवर / टीम दैनिक हाजिरी शीट (1-टैप P / H / A)
+// 5. ड्राइवर / टीम दैनिक हाजिरी शीट (1-दिन-1-फिक्स लॉक + डुप्लीकेट सफाई)
 // =========================================================
 function renderAttendance() {
   ensureProData();
@@ -678,7 +704,7 @@ function renderAttendance() {
     });
 
     var autoDaily = (w.payType !== "quintal" && w.fixedPeriod === "दिन" && (+w.fixedRate || 0) > 0);
-    var rateTag = autoDaily ? ("₹" + w.fixedRate + "/दिन ऑटो पासबुक") : (w.payType !== "quintal" ? ("₹" + w.fixedRate + "/" + w.fixedPeriod) : "प्रति क्विंटल");
+    var rateTag = autoDaily ? ("₹" + w.fixedRate + "/दिन (1 दिन = 1 बार)") : (w.payType !== "quintal" ? ("₹" + w.fixedRate + "/" + w.fixedPeriod) : "प्रति क्विंटल");
 
     return '<div class="txi" style="padding:7px 0">' +
       '<div style="min-width:0"><strong style="font-size:13px">' + w.name + '</strong><br>' +
@@ -713,7 +739,13 @@ function markAtt(workerId, status) {
   if (idx !== -1) D.attendance[idx] = obj;
   else D.attendance.unshift(obj);
 
-  D.workerLedger = D.workerLedger.filter(function (l) { return l.id !== wlId; });
+  // इस तारीख की सभी पुरानी/डुप्लीकेट दैनिक फिक्स एंट्री हटाकर केवल 1 सही एंट्री रखें
+  D.workerLedger = D.workerLedger.filter(function (l) {
+    if (l.id === wlId) return false;
+    if (autoDaily && l.workerId === w.id && l.dateISO === iso && l.type === "fixed" && !l.mcId) return false;
+    return true;
+  });
+
   if (credit > 0) {
     D.workerLedger.push({
       id: wlId, dateISO: iso, dateDisplay: ds,
@@ -723,9 +755,11 @@ function markAtt(workerId, status) {
     });
   }
 
+  // छुट्टी करने पर यदि लेजर खाली हो तो पुराना टोटल दोबारा न बन जाए
+  w.totalQuintal = 0; w.totalEarned = 0; w.totalPaid = 0;
   normW(); saveLoc(); renderAttendance(); renderWList(); refDash();
   var stTxt = status === "P" ? "पूरा दिन" : (status === "H" ? "आधा दिन" : "छुट्टी");
-  toast("✅ " + w.name + ": " + stTxt + (credit > 0 ? (" (+₹" + credit + " पासबुक)") : ""));
+  toast("✅ " + w.name + ": " + stTxt + (credit > 0 ? (" (₹" + credit + " फिक्स)") : ""));
   if (navigator.onLine) syncCloud(true);
 }
 
