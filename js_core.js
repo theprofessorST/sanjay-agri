@@ -1,5 +1,5 @@
 /* =========================================================
- * js_core.js — मुख्य स्टेट, सुरक्षित टीम डिफ़ॉल्ट, लोकल QR व स्मार्ट सूट हुक्स
+ * js_core.js — 100% सुरक्षित सिंक इंजन (Dirty Flag, सिंक क्यू, मर्ज व ऑटो-रीट्राई)
  * ========================================================= */
 
 var $ = function(id) { return document.getElementById(id); };
@@ -13,6 +13,8 @@ var store = {
 };
 
 var KEY = "sanjay_agri_final_v1";
+var DIRTY_KEY = "sanjay_agri_dirty_v1";
+var SAFE_KEY = "sanjay_agri_prev_safe_v1";
 var DAYS = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"];
 
 var DEF_TM = [
@@ -27,12 +29,15 @@ var DEF_WK = [
   { id: "W-2", name: "ठकुरी राम", phone: "8736818816", payType: "quintal", rate: 15, fixedRate: 0, fixedPeriod: "दिन", totalQuintal: 0, totalEarned: 0, totalPaid: 0 }
 ];
 
-var cMode = 'select', bkMode = 'select', trId = 1, calcChg = 0, role = 'staff', lgTp = 'owner', syncing = false;
+var cMode = 'select', bkMode = 'select', trId = 1, calcChg = 0, role = 'staff', lgTp = 'owner';
+var syncing = false, pendingSync = false, syncRetryTimer = null, cloudLoaded = false;
 var fDateISO = "", actBkId = null, mcActBkId = null, edTxId = null, edCId = null, edTmId = null, edWId = null;
 var cfCb = null, wAct = { id: null, tp: null }, cpCId = null, promCId = null;
 var cFil = 'all', expM = 'exp', repP = 'today';
 
 var D = {
+  _rev: 0,
+  _updatedAt: 0,
   settings: {
     shopName: "संजय एग्रीकल्चर वर्क्स",
     upiId: "9876543210@paytm",
@@ -81,10 +86,26 @@ var D = {
   customerPayments: []
 };
 
+function isDirty() { return store.get(DIRTY_KEY) === "1"; }
+function setDirty(v) { store.set(DIRTY_KEY, v ? "1" : "0"); updNet(); }
+
+function isObjDataEmpty(obj) {
+  if (!obj || typeof obj !== "object") return true;
+  var cCnt = Array.isArray(obj.customers) ? obj.customers.filter(function(c) { return c && c.id !== "CUST-CASH"; }).length : 0;
+  var txCnt = Array.isArray(obj.transactions) ? obj.transactions.length : 0;
+  var bkCnt = Array.isArray(obj.bookings) ? obj.bookings.length : 0;
+  var mcCnt = Array.isArray(obj.machineWorks) ? obj.machineWorks.length : 0;
+  var exCnt = Array.isArray(obj.expenses) ? obj.expenses.length : 0;
+  var wlCnt = Array.isArray(obj.workerLedger) ? obj.workerLedger.length : 0;
+  var pmCnt = Array.isArray(obj.pumpLedger) ? obj.pumpLedger.length : 0;
+  var cpCnt = Array.isArray(obj.customerPayments) ? obj.customerPayments.length : 0;
+  return (cCnt + txCnt + bkCnt + mcCnt + exCnt + wlCnt + pmCnt + cpCnt) === 0;
+}
+
 function alertBox(m, ic) { $('alIc').innerText = ic || "ℹ️"; $('alMg').innerText = m; show('alModal'); }
 function confirmBox(m, fn) { cfCb = fn; $('cfMg').innerText = m; show('cfModal'); }
 function ansCf(ok) { hide('cfModal'); if (ok && cfCb) { var f = cfCb; cfCb = null; f(); } else cfCb = null; }
-function toast(m) { var t = $('toast'); t.innerText = m; t.style.display = 'block'; setTimeout(function() { t.style.display = 'none'; }, 2800); }
+function toast(m) { var t = $('toast'); t.innerText = m; t.style.display = 'block'; setTimeout(function() { t.style.display = 'none'; }, 3000); }
 function rnd(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 
 function makeQrUrl(text, size) {
@@ -110,9 +131,7 @@ function makeQrUrl(text, size) {
       ctx.fillStyle = "#000000";
       for (var r = 0; r < count; r++) {
         for (var c = 0; c < count; c++) {
-          if (qr.isDark(r, c)) {
-            ctx.fillRect(pad + c * cell, pad + r * cell, cell, cell);
-          }
+          if (qr.isDark(r, c)) ctx.fillRect(pad + c * cell, pad + r * cell, cell, cell);
         }
       }
       return cv.toDataURL("image/png");
@@ -185,30 +204,17 @@ function shareAppLink(mode) {
   var base = getAppBaseLink();
   var shop = D.settings.shopName || "संजय एग्रीकल्चर वर्क्स";
   var url = mode === 'team' ? (base + "?mode=team") : base;
-  var msg = "";
-
-  if (mode === 'team') {
-    msg = "🚜 *" + shop + " — टीम ऐप* 🌾\n\n" +
-      "1️⃣ नीचे दिए लिंक को Chrome में खोलें:\n" + url + "\n\n" +
-      "2️⃣ ऊपर तीन डॉट (⋮) ➔ *Add to Home screen / Install app* दबाकर फोन में सेव कर लें।\n\n" +
-      "📌 इसमें आपको रोज़ की बुकिंग, कौन-सी मशीन ले जानी है और कुटाई/मशीन एंट्री की सुविधा मिलेगी।";
-  } else {
-    msg = "🚜 *" + shop + " — प्रबंधन ऐप* 🌾\n\n" +
-      "1️⃣ इस लिंक को Chrome या Safari में खोलकर *Add to Home Screen* कर लें:\n" + url + "\n\n" +
-      "2️⃣ पूरा मालिक खाता खोलने के लिए ऊपर दाईं तरफ *👷 टीम* बटन दबाएँ और *मालिक पासवर्ड* डालें।";
-  }
-
+  var msg = mode === 'team'
+    ? ("🚜 *" + shop + " — टीम ऐप* 🌾\n\n1️⃣ नीचे दिए लिंक को Chrome में खोलें:\n" + url + "\n\n2️⃣ ऊपर तीन डॉट (⋮) ➔ *Add to Home screen / Install app* दबाकर फोन में सेव कर लें।\n\n📌 इसमें आपको रोज़ की बुकिंग, कौन-सी मशीन ले जानी है और कुटाई/मशीन एंट्री की सुविधा मिलेगी।")
+    : ("🚜 *" + shop + " — प्रबंधन ऐप* 🌾\n\n1️⃣ इस लिंक को Chrome या Safari में खोलकर *Add to Home Screen* कर लें:\n" + url + "\n\n2️⃣ पूरा मालिक खाता खोलने के लिए ऊपर दाईं तरफ *👷 टीम* बटन दबाएँ और *मालिक पासवर्ड* डालें।");
   window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(msg), "_blank");
 }
 
 function copyAppLink() {
   var url = getAppBaseLink() + "?mode=team";
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(url).then(function() {
-      toast("📋 टीम लिंक कॉपी हो गया!");
-    }).catch(function() {
-      alertBox("यह टीम लिंक कॉपी करें:\n\n" + url, "📋");
-    });
+    navigator.clipboard.writeText(url).then(function() { toast("📋 टीम लिंक कॉपी हो गया!"); })
+      .catch(function() { alertBox("यह टीम लिंक कॉपी करें:\n\n" + url, "📋"); });
   } else {
     alertBox("यह टीम लिंक कॉपी करें:\n\n" + url, "📋");
   }
@@ -281,7 +287,48 @@ function normW() {
   });
 }
 
-function saveLoc() { store.set(KEY, JSON.stringify(D)); }
+// fromCloud = true होने पर डेटा साफ (Synced) माना जाएगा, अन्यथा हर लोकल बदलाव Dirty मार्क होगा
+function saveLoc(fromCloud) {
+  if (!fromCloud) D._updatedAt = Date.now();
+  store.set(KEY, JSON.stringify(D));
+  setDirty(!fromCloud);
+}
+
+function applyIncomingCloudData(d) {
+  if (!isObjDataEmpty(D)) {
+    try { store.set(SAFE_KEY, JSON.stringify(D)); } catch (e) {}
+  }
+  var keepGhUrl = (location.hostname.indexOf("github.io") !== -1)
+    ? (window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, "/"))
+    : "";
+  if (d._rev !== undefined) D._rev = Number(d._rev) || 0;
+  if (d.settings) D.settings = Object.assign(D.settings, d.settings);
+  if (keepGhUrl && (!D.settings.baseWebUrl || D.settings.baseWebUrl.indexOf("script.google.com") !== -1)) {
+    D.settings.baseWebUrl = keepGhUrl;
+  }
+  ['customers', 'workers', 'workerLedger', 'attendance', 'teamContacts', 'bookings', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'parts', 'partsHistory', 'docs', 'otherIncomes', 'customerPayments'].forEach(function(k) {
+    if (Array.isArray(d[k]) && (d[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts' && k !== 'parts' && k !== 'docs'))) D[k] = d[k];
+  });
+  if (Array.isArray(d.bookingRequests)) {
+    D.bookingRequests = d.bookingRequests.filter(function(x) { return D.handledRequestIds.indexOf(x.id) === -1; });
+  }
+  normW();
+  saveLoc(true);
+  refreshAllViews();
+}
+
+function refreshAllViews() {
+  loadStUI(); updCustDD(); updVilFil(); updWDD();
+  onWChg(1); onWChg(2); updTrLbl();
+  renderBookings(); renderWList(); renderCusts(); renderExp(); renderTm();
+  if (typeof mcInitUI === 'function') mcInitUI();
+  if (typeof renderDrumStock === 'function') renderDrumStock();
+  if (typeof renderAttendance === 'function') renderAttendance();
+  if (typeof renderParts === 'function') renderParts();
+  if (typeof renderDocAlerts === 'function') renderDocAlerts();
+  if (typeof renderMachineProfitChart === 'function') renderMachineProfitChart();
+  refDash(); updBookQr();
+}
 
 function init() {
   patchLocalUpiQrs();
@@ -290,6 +337,8 @@ function init() {
     try {
       var p = JSON.parse(raw);
       if (p && typeof p === 'object') {
+        if (p._rev !== undefined) D._rev = Number(p._rev) || 0;
+        if (p._updatedAt !== undefined) D._updatedAt = Number(p._updatedAt) || 0;
         if (p.settings) D.settings = Object.assign(D.settings, p.settings);
         ['customers', 'workers', 'workerLedger', 'attendance', 'teamContacts', 'bookings', 'bookingRequests', 'handledRequestIds', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'parts', 'partsHistory', 'docs', 'otherIncomes', 'customerPayments'].forEach(function(k) {
           if (Array.isArray(p[k]) && (p[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts' && k !== 'parts' && k !== 'docs'))) D[k] = p[k];
@@ -334,13 +383,20 @@ function init() {
   setupNet();
 
   if (navigator.onLine) {
-    loadFromCloud(true);
+    // महत्वपूर्ण सुरक्षा: यदि फोन में बिना सिंक हुआ नया डेटा पड़ा है, तो पहले उसे शीट में सिंक/मर्ज करें — पुराना डेटा ऊपर न चढ़ाएँ!
+    if (isDirty() && !isObjDataEmpty(D)) {
+      toast("🟠 फोन की बाकी एंट्रियाँ सुरक्षित सिंक हो रही हैं...");
+      syncCloud(true);
+    } else {
+      loadFromCloud(true);
+    }
+
     if (typeof google !== "undefined" && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function(u) {
         if (u && (!D.settings.baseWebUrl || (location.hostname.indexOf("github.io") !== -1 && D.settings.baseWebUrl.indexOf("script.google.com") !== -1))) {
           D.settings.baseWebUrl = u;
           $('stUrl').value = u;
-          saveLoc();
+          store.set(KEY, JSON.stringify(D));
           updBookQr();
         }
       }).getWebAppUrl();
@@ -353,31 +409,33 @@ function loadFromCloud(sil) {
     if (!sil) toast("📵 ऑफलाइन मोड");
     return;
   }
+
+  // सुरक्षा लॉक: फोन में बिना सिंक हुआ डेटा हो तो क्लाउड से ओवरराइट कभी न करें — पहले सिंक व मर्ज करें
+  if (isDirty() && !isObjDataEmpty(D)) {
+    if (!sil) toast("🟠 पहले फोन की नई एंट्रियाँ शीट में सुरक्षित सिंक हो रही हैं...");
+    syncCloud(sil);
+    return;
+  }
+
   if (!sil) toast("🔄 Google Sheet से ताज़ा डेटा ला रहे हैं...");
   google.script.run.withSuccessHandler(function(r) {
     if (r && r.status === "success" && r.data) {
       var d = r.data;
-      var keepGhUrl = (location.hostname.indexOf("github.io") !== -1) ? (window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, "/")) : "";
-      if (d.settings) D.settings = Object.assign(D.settings, d.settings);
-      if (keepGhUrl && (!D.settings.baseWebUrl || D.settings.baseWebUrl.indexOf("script.google.com") !== -1)) {
-        D.settings.baseWebUrl = keepGhUrl;
+      cloudLoaded = true;
+
+      // बीच में यदि यूज़र ने कोई नई एंट्री कर दी हो तो उसे ओवरराइट न करें
+      if (isDirty() && !isObjDataEmpty(D)) {
+        syncCloud(true);
+        return;
       }
-      ['customers', 'workers', 'workerLedger', 'attendance', 'teamContacts', 'bookings', 'transactions', 'machineWorks', 'expenses', 'pumpLedger', 'parts', 'partsHistory', 'docs', 'otherIncomes', 'customerPayments'].forEach(function(k) {
-        if (Array.isArray(d[k]) && (d[k].length || (k !== 'customers' && k !== 'workers' && k !== 'teamContacts' && k !== 'parts' && k !== 'docs'))) D[k] = d[k];
-      });
-      if (Array.isArray(d.bookingRequests)) {
-        D.bookingRequests = d.bookingRequests.filter(function(x) { return D.handledRequestIds.indexOf(x.id) === -1; });
+
+      if (!isObjDataEmpty(D) && isObjDataEmpty(d)) {
+        if (!sil) alertBox("क्लाउड अभी खाली है, इसलिए आपके फोन का सुरक्षित डेटा नहीं बदला गया। ऊपर '🟠 सेव बाकी' या '🟢 सिंक' दबाकर फोन का डेटा शीट में भेजें।", "🛡️");
+        return;
       }
-      normW(); saveLoc(); loadStUI(); updCustDD(); updVilFil(); updWDD();
-      onWChg(1); onWChg(2); updTrLbl(); renderBookings(); renderWList(); renderCusts(); renderExp(); renderTm();
-      if (typeof mcInitUI === 'function') mcInitUI();
-      if (typeof renderDrumStock === 'function') renderDrumStock();
-      if (typeof renderAttendance === 'function') renderAttendance();
-      if (typeof renderParts === 'function') renderParts();
-      if (typeof renderDocAlerts === 'function') renderDocAlerts();
-      if (typeof renderMachineProfitChart === 'function') renderMachineProfitChart();
-      refDash(); updBookQr();
-      if (!sil) toast("✅ ताज़ा डेटा अपडेट हो गया!");
+
+      applyIncomingCloudData(d);
+      if (!sil) toast(r.recovered ? "✅ Google Sheet से पूरा डेटा रिकवर हो गया!" : "✅ ताज़ा डेटा अपडेट हो गया!");
     } else if (!sil && r && r.status === "error") {
       alertBox("डेटा लोड त्रुटि:\n" + (r.message || "अज्ञात समस्या"), "⚠️");
     }
@@ -388,47 +446,149 @@ function loadFromCloud(sil) {
 }
 
 function syncCloud(sil) {
-  if (!navigator.onLine || typeof google === "undefined" || !google.script || !google.script.run) return;
+  if (!navigator.onLine || typeof google === "undefined" || !google.script || !google.script.run) {
+    if (!sil) toast("📵 फोन ऑफलाइन है — डेटा फोन में सुरक्षित है");
+    return;
+  }
+
+  if (!D._allowReset && isObjDataEmpty(D)) {
+    if (!sil) {
+      alertBox("🛡️ फोन में अभी डेटा खाली है। पुराना डेटा सुरक्षित रखने के लिए पहले Google Sheet से डेटा लोड किया जा रहा है...", "🛡️");
+      loadFromCloud(false);
+    } else if (!cloudLoaded) {
+      loadFromCloud(true);
+    }
+    return;
+  }
+
+  // यदि एक सिंक पहले से चल रहा है, तो अगले को क्यू में लगा दें ताकि कोई एंट्री न छूटे
+  if (syncing) {
+    pendingSync = true;
+    return;
+  }
+
+  clearTimeout(syncRetryTimer);
   syncing = true;
-  $('netBdg').className = "bdg b-syn"; $('netDot').innerText = "🔄"; $('netTxt').innerText = "...";
+  var sentUpdatedAt = D._updatedAt || 0;
+  updNet();
+
   google.script.run
     .withSuccessHandler(function(r) {
-      syncing = false; updNet();
-      if (r && r.status === "error") {
-        if (!sil) alertBox("सिंक त्रुटि:\n" + (r.message || "पुनः प्रयास करें"), "⚠️");
+      syncing = false;
+      delete D._allowReset;
+
+      if (r && r.status === "blocked") {
+        updNet();
+        if (!sil) alertBox(r.message || "सुरक्षा लॉक ने ओवरराइट रोक दिया।", "🛡️");
+        setDirty(false);
+        loadFromCloud(true);
         return;
       }
-      if (r && Array.isArray(r.bookingRequests)) {
-        D.bookingRequests = r.bookingRequests.filter(function(x) { return D.handledRequestIds.indexOf(x.id) === -1; });
-        saveLoc(); renderBookings(); refDash();
+
+      if (!r || r.status !== "success") {
+        setDirty(true);
+        var errMsg = (r && r.message) ? r.message : "अज्ञात सर्वर त्रुटि";
+        if (!sil) alertBox("सिंक त्रुटि (डेटा फोन में सुरक्षित है):\n" + errMsg, "⚠️");
+        else toast("⚠️ सिंक रुका (फोन में सुरक्षित है) — पुनः प्रयास होगा");
+        scheduleSyncRetry();
+        return;
       }
-      if (!sil) alertBox("सारा हिसाब, पासबुक, हाजिरी, पार्ट्स व बुकिंग Google Sheet में सिंक हो गया।", "✅");
+
+      cloudLoaded = true;
+      if (r.rev) D._rev = Number(r.rev);
+
+      if (r.merged && r.data) {
+        applyIncomingCloudData(r.data);
+        toast("🔄 दोनों डिवाइस का डेटा सुरक्षित मर्ज होकर सिंक हो गया!");
+      } else {
+        if (Array.isArray(r.bookingRequests)) {
+          D.bookingRequests = r.bookingRequests.filter(function(x) { return D.handledRequestIds.indexOf(x.id) === -1; });
+          renderBookings(); refDash();
+        }
+        if ((D._updatedAt || 0) === sentUpdatedAt) {
+          saveLoc(true);
+        } else {
+          store.set(KEY, JSON.stringify(D));
+          pendingSync = true;
+        }
+      }
+
+      updNet();
+      if (!sil) alertBox("सारा हिसाब, पासबुक, हाजिरी, पार्ट्स व बुकिंग Google Sheet में सुरक्षित सिंक हो गया।", "✅");
+
+      if (pendingSync) {
+        pendingSync = false;
+        setTimeout(function() { syncCloud(true); }, 600);
+      }
     })
     .withFailureHandler(function(err) {
-      syncing = false; updNet();
+      syncing = false;
+      delete D._allowReset;
+      setDirty(true);
       var msg = (err && err.message) ? ("\n\nकारण: " + err.message) : "";
-      if (!sil) alertBox("सिंक नहीं हो सका, डेटा फोन में सुरक्षित है।" + msg, "⚠️");
+      if (!sil) alertBox("सिंक नहीं हो सका, डेटा फोन में सुरक्षित है (🟠 सेव बाकी)।" + msg, "⚠️");
+      else toast("⚠️ नेटवर्क कमजोर: सिंक बाकी है (डेटा फोन में सुरक्षित)");
+      scheduleSyncRetry();
     })
     .saveAllDataToDriveAndSheet(D);
 }
 
+function scheduleSyncRetry() {
+  clearTimeout(syncRetryTimer);
+  syncRetryTimer = setTimeout(function() {
+    if (navigator.onLine && !syncing && isDirty() && !isObjDataEmpty(D)) {
+      syncCloud(true);
+    }
+  }, 25000);
+}
+
 function triggerManualSync() {
-  if (!navigator.onLine) { toast("📵 फोन ऑफलाइन है"); return; }
+  if (!navigator.onLine) { toast("📵 फोन ऑफलाइन है — डेटा फोन में सुरक्षित है"); return; }
   syncCloud(false);
 }
 
 function updNet() {
+  var b = $('netBdg'), dot = $('netDot'), txt = $('netTxt');
+  if (!b || !dot || !txt) return;
+  if (syncing) {
+    b.className = "bdg b-syn"; dot.innerText = "🔄"; txt.innerText = "...";
+    return;
+  }
   var o = navigator.onLine;
-  $('netBdg').className = o ? "bdg b-on" : "bdg b-off";
-  $('netDot').innerText = o ? "🟢" : "⚪";
-  $('netTxt').innerText = o ? "सिंक" : "ऑफलाइन";
+  var dirty = isDirty();
+  if (!o) {
+    b.className = dirty ? "bdg b-syn" : "bdg b-off";
+    dot.innerText = dirty ? "🟠" : "⚪";
+    txt.innerText = dirty ? "बाकी" : "ऑफलाइन";
+  } else if (dirty) {
+    b.className = "bdg b-syn";
+    dot.innerText = "🟠";
+    txt.innerText = "सेव बाकी";
+  } else {
+    b.className = "bdg b-on";
+    dot.innerText = "🟢";
+    txt.innerText = "सिंक";
+  }
 }
 
 function setupNet() {
   updNet();
-  window.addEventListener('online', function() { updNet(); toast("📶 ऑनलाइन! सिंक हो रहा है..."); syncCloud(true); });
+  window.addEventListener('online', function() {
+    updNet();
+    if (isDirty() && !isObjDataEmpty(D)) {
+      toast("📶 ऑनलाइन! फोन की बाकी एंट्रियाँ सिंक हो रही हैं...");
+      syncCloud(true);
+    } else if (!cloudLoaded) {
+      toast("📶 ऑनलाइन! Google Sheet से डेटा लाया जा रहा है...");
+      loadFromCloud(true);
+    }
+  });
   window.addEventListener('offline', function() { updNet(); toast("📵 ऑफलाइन: डेटा फोन में सेव रहेगा"); });
-  setInterval(function() { if (navigator.onLine && !syncing) syncCloud(true); }, 300000);
+
+  // हर 60 सेकंड में केवल तभी सिंक चलाएँ जब फोन में बिना सिंक हुआ नया डेटा मौजूद हो
+  setInterval(function() {
+    if (navigator.onLine && !syncing && isDirty() && !isObjDataEmpty(D)) syncCloud(true);
+  }, 60000);
 }
 
 function applyRole() {
@@ -729,15 +889,12 @@ function closeSeason() {
       D.settings.t1LastServiceQtl = 0; D.settings.t2LastServiceQtl = 0;
 
       saveLoc(); $('sClsN').value = "";
-      updCustDD(); updVilFil(); renderWList(); renderBookings(); renderExp();
-      if (typeof mcInitUI === 'function') mcInitUI();
-      if (typeof renderDrumStock === 'function') renderDrumStock();
-      if (typeof renderAttendance === 'function') renderAttendance();
-      if (typeof renderParts === 'function') renderParts();
-      if (typeof renderDocAlerts === 'function') renderDocAlerts();
-      refDash();
+      refreshAllViews();
       alertBox("सीज़न सुरक्षित होकर नया सीज़न शुरू हो गया!", "📦");
-      if (navigator.onLine) syncCloud(true);
+      if (navigator.onLine) {
+        D._allowReset = true;
+        syncCloud(true);
+      }
     };
 
     if (navigator.onLine && typeof google !== "undefined" && google.script && google.script.run) {
