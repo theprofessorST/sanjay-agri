@@ -1,7 +1,7 @@
 /**
  * संजय एग्रीकल्चर वर्क्स — 100% ऑफलाइन Service Worker (v13 + Khata Portal, Slip Photo & Sun Mode)
  */
-const CACHE_NAME = "sanjay-agri-v14";
+const CACHE_NAME = "sanjay-agri-v17";
 const ASSETS = [
   "./",
   "./index.html",
