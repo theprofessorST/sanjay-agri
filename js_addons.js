@@ -1,5 +1,6 @@
 /* =========================================================
- * js_addons.js — संपूर्ण एकीकृत एडऑन मॉड्यूल (v17):
+ * js_addons.js — संपूर्ण एकीकृत एडऑन मॉड्यूल (v18 + फुल-स्क्रीन सुरक्षा लॉक):
+ * 0. 🔒 फुल-स्क्रीन ऐप लॉक गेट (बिना सही PIN कोई पेज या डेटा नहीं खुलेगा)
  * 1. ☀️ तेज़ धूप मोड (Outdoor High-Contrast Mode)
  * 2. 📷 बिल व डीजल पर्ची फोटो अटैचमेंट (Google Drive ऑटो-अपलोड)
  * 3. 🔗 किसान सेल्फ-पासबुक पोर्टल (khata.html शेयर व QR कार्ड)
@@ -7,10 +8,13 @@
  * 5. 🛢️ डीजल ड्रम लाइव स्टॉक इतिहास, एडिट व डिलीट
  * ========================================================= */
 
+var AUTH_GATE_KEY = "sanjay_agri_auth_v1";
 var addonApiUrlCache = "";
 var pendingSlips = { exp: null, pump: null, kutai: null, mc: null };
 var drumEditCtx = { kind: "", id: "" };
+var gateRoleSel = "owner";
 var addonsBooted = false;
+var _origInitSaved = null;
 
 function escAddHtml(s) {
   return String(s || "")
@@ -54,6 +58,176 @@ function getAddonApiUrl() {
       return "";
     })
     .catch(function () { return ""; });
+}
+
+// =========================================================
+// 0. 🔒 फुल-स्क्रीन ऐप लॉक गेट (तुरंत एक्टिव — डेटा लोड से पहले)
+// =========================================================
+function isAppAuthorized() {
+  try { return store.get(AUTH_GATE_KEY) === "1"; } catch (e) { return false; }
+}
+
+function injectLockGateStyle() {
+  if ($("lockGateStyle")) return;
+  var st = document.createElement("style");
+  st.id = "lockGateStyle";
+  st.textContent =
+    "body.app-locked .hdr,body.app-locked .wrap,body.app-locked .nav{display:none!important;}" +
+    "#appLockGate{position:fixed;inset:0;z-index:99999;background:linear-gradient(155deg,#1e3a8a 0%,#1d4ed8 55%,#0f172a 100%);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;}" +
+    ".lg-card{width:100%;max-width:360px;background:#fff;border-radius:18px;padding:22px 18px;box-shadow:0 18px 40px rgba(0,0,0,.35);text-align:center;}" +
+    ".lg-tab{flex:1;padding:9px 6px;border:1.5px solid #cbd5e1;border-radius:9px;background:#f8fafc;color:#334155;font-weight:900;font-size:13px;cursor:pointer;}" +
+    ".lg-tab.act{background:#1e40af;color:#fff;border-color:#1e40af;}" +
+    ".lg-err{display:none;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:8px;padding:8px;font-size:12px;font-weight:800;margin-top:9px;}";
+  document.head.appendChild(st);
+}
+
+function showAppLockGate() {
+  injectLockGateStyle();
+  document.body.classList.add("app-locked");
+  if ($("appLockGate")) return;
+
+  var isTeamUrl = (window.location.search || "").indexOf("mode=team") !== -1;
+  gateRoleSel = isTeamUrl ? "staff" : "owner";
+  var base = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, "/");
+
+  var gate = document.createElement("div");
+  gate.id = "appLockGate";
+  gate.innerHTML =
+    '<div class="lg-card">' +
+      '<div style="font-size:40px;margin-bottom:4px">🚜🔒</div>' +
+      '<div style="font-size:19px;font-weight:900;color:#1e3a8a">संजय एग्रीकल्चर वर्क्स</div>' +
+      '<div style="font-size:11.5px;color:#64748b;font-weight:700;margin-bottom:14px">यह प्रबंधन पैनल पासवर्ड से सुरक्षित है</div>' +
+      '<div style="display:flex;gap:7px;margin-bottom:12px">' +
+        '<button type="button" id="gtBtnOwn" class="lg-tab' + (gateRoleSel === "owner" ? " act" : "") + '" onclick="setGateRole(\'owner\')">👑 मालिक</button>' +
+        '<button type="button" id="gtBtnStf" class="lg-tab' + (gateRoleSel === "staff" ? " act" : "") + '" onclick="setGateRole(\'staff\')">👷 टीम</button>' +
+      '</div>' +
+      '<div style="text-align:left;font-size:11.5px;font-weight:800;color:#334155;margin-bottom:5px" id="gtPinLbl">' +
+        (gateRoleSel === "owner" ? "👑 मालिक पासवर्ड (PIN) दर्ज करें" : "👷 टीम पासवर्ड (PIN) दर्ज करें") +
+      '</div>' +
+      '<input type="password" id="gtPinInp" class="inp" inputmode="numeric" placeholder="••••" autocomplete="off" style="text-align:center;font-size:22px;letter-spacing:5px;font-weight:900;margin-bottom:11px">' +
+      '<button type="button" id="gtSubBtn" class="btn" onclick="submitGateLogin()" style="padding:12px;font-size:14.5px">🔓 लॉगिन करें</button>' +
+      '<div id="gtErr" class="lg-err"></div>' +
+      '<div style="margin-top:16px;padding-top:12px;border-top:1px dashed #cbd5e1">' +
+        '<div style="font-size:11px;color:#475569;font-weight:800;margin-bottom:7px">क्या आप किसान / ग्राहक हैं? यहाँ जाएँ:</div>' +
+        '<div class="g2">' +
+          '<a href="' + base + 'khata.html" class="btn b-ind" style="padding:8px 5px;font-size:11.5px">📒 मेरी पासबुक</a>' +
+          '<a href="' + base + 'book.html" class="btn b-grn" style="padding:8px 5px;font-size:11.5px">📅 ऑनलाइन बुकिंग</a>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(gate);
+
+  var inp = $("gtPinInp");
+  if (inp) {
+    inp.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") submitGateLogin();
+    });
+    setTimeout(function () { try { inp.focus(); } catch (e) {} }, 150);
+  }
+}
+
+function setGateRole(r) {
+  gateRoleSel = r;
+  if ($("gtBtnOwn")) $("gtBtnOwn").className = "lg-tab" + (r === "owner" ? " act" : "");
+  if ($("gtBtnStf")) $("gtBtnStf").className = "lg-tab" + (r === "staff" ? " act" : "");
+  if ($("gtPinLbl")) $("gtPinLbl").innerText = r === "owner" ? "👑 मालिक पासवर्ड (PIN) दर्ज करें" : "👷 टीम पासवर्ड (PIN) दर्ज करें";
+  if ($("gtErr")) $("gtErr").style.display = "none";
+  if ($("gtPinInp")) { $("gtPinInp").value = ""; $("gtPinInp").focus(); }
+}
+
+function showGateErr(msg) {
+  var el = $("gtErr");
+  if (!el) return;
+  el.innerText = msg;
+  el.style.display = "block";
+}
+
+function submitGateLogin() {
+  var pin = ($("gtPinInp") && $("gtPinInp").value) ? $("gtPinInp").value.trim() : "";
+  if (!pin) { showGateErr("⚠️ कृपया पासवर्ड (PIN) दर्ज करें।"); return; }
+  if (!navigator.onLine) { showGateErr("📵 पहली बार लॉगिन के लिए इंटरनेट चालू होना ज़रूरी है।"); return; }
+
+  var btn = $("gtSubBtn");
+  if ($("gtErr")) $("gtErr").style.display = "none";
+  if (btn) { btn.disabled = true; btn.innerText = "⏳ पासवर्ड जाँचा जा रहा है..."; }
+
+  var payload = { action: "verifyPin", pin: pin, roleType: gateRoleSel };
+
+  getAddonApiUrl().then(function (apiUrl) {
+    if (apiUrl) {
+      return fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      }).then(function (r) { return r.json(); });
+    }
+    if (typeof google !== "undefined" && google.script && google.script.run) {
+      return new Promise(function (resolve, reject) {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).verifyAppPin(pin, gateRoleSel);
+      });
+    }
+    throw new Error("सर्वर लिंक (config.js) नहीं मिला");
+  }).then(function (res) {
+    if (res && res.status === "ok" && res.role) {
+      store.set(AUTH_GATE_KEY, "1");
+      store.set("dhan_kutai_user_role", res.role);
+      if (res.role === "owner" && (window.location.search || "").indexOf("mode=team") !== -1) {
+        try { window.history.replaceState({}, "", window.location.pathname); } catch (e) {}
+      }
+      document.body.classList.remove("app-locked");
+      var g = $("appLockGate");
+      if (g) g.remove();
+      if (typeof _origInitSaved === "function") _origInitSaved();
+      addonsInit();
+      toast(res.role === "owner" ? "✅ मालिक लॉगिन सफल!" : "✅ टीम लॉगिन सफल!");
+    } else {
+      if (btn) { btn.disabled = false; btn.innerText = "🔓 लॉगिन करें"; }
+      var m = (res && res.message) ? res.message : "गलत पासवर्ड!";
+      if (m.indexOf("अमान्य action") !== -1) {
+        m = "⚠️ पहले Apps Script में नया Code.gs सेव करके New version Deploy करें।";
+      }
+      showGateErr("❌ " + m);
+    }
+  }).catch(function () {
+    if (btn) { btn.disabled = false; btn.innerText = "🔓 लॉगिन करें"; }
+    showGateErr("⚠️ सर्वर से संपर्क नहीं हो सका। इंटरनेट जाँचकर दोबारा प्रयास करें।");
+  });
+}
+
+function injectLogoutBtnInLoginModal() {
+  var lgModal = $("lgModal");
+  if (!lgModal || $("btnAppLogout")) return;
+  var mbox = lgModal.querySelector(".mbox");
+  if (!mbox) return;
+  var btn = document.createElement("button");
+  btn.id = "btnAppLogout";
+  btn.type = "button";
+  btn.className = "btn b-red";
+  btn.style.cssText = "margin-top:10px;padding:9px;font-size:12.5px";
+  btn.innerText = "🔒 लॉगआउट करें (ऐप लॉक करें)";
+  btn.onclick = lockAndLogoutApp;
+  mbox.appendChild(btn);
+}
+
+function lockAndLogoutApp() {
+  var warn = (typeof isDirty === "function" && isDirty())
+    ? "⚠️ ध्यान दें: इस फोन की कुछ एंट्रियाँ अभी '🟠 सेव बाकी' हैं! लॉगआउट करने से पहले सिंक कर लें। क्या फिर भी ऐप लॉक करना चाहते हैं?"
+    : "क्या आप इस फोन से ऐप को लॉगआउट और लॉक करना चाहते हैं? दोबारा खोलने के लिए PIN डालना होगा।";
+  confirmBox(warn, function () {
+    hide("lgModal");
+    store.set(AUTH_GATE_KEY, "0");
+    store.set("dhan_kutai_user_role", "staff");
+    if (typeof isDirty !== "function" || !isDirty()) {
+      try { localStorage.removeItem(KEY); } catch (e) {}
+    }
+    window.location.reload();
+  });
+}
+
+// अगर यह फोन पहले से लॉगिन नहीं है, तो तुरंत स्क्रीन छिपा दें
+if (!isAppAuthorized()) {
+  injectLockGateStyle();
+  if (document.body) document.body.classList.add("app-locked");
 }
 
 // =========================================================
@@ -231,11 +405,7 @@ function compressImageToJpeg(file, maxDim, quality, cb) {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
-      try {
-        cb(null, cv.toDataURL("image/jpeg", quality || 0.72));
-      } catch (e) {
-        cb(e);
-      }
+      try { cb(null, cv.toDataURL("image/jpeg", quality || 0.72)); } catch (e) { cb(e); }
     };
     img.onerror = function () { cb(new Error("फोटो लोड नहीं हो सकी")); };
     img.src = ev.target.result;
@@ -283,9 +453,7 @@ function triggerSlipPick(key) {
 }
 
 function updateSlipBarUI(key, uploading) {
-  var stat = $("slipStat_" + key);
-  var act = $("slipAct_" + key);
-  var btn = $("slipBtn_" + key);
+  var stat = $("slipStat_" + key), act = $("slipAct_" + key), btn = $("slipBtn_" + key);
   if (!stat || !act) return;
 
   if (uploading) {
@@ -331,12 +499,7 @@ function onSlipFilePicked(key, inputEl) {
       return;
     }
 
-    var payload = {
-      action: "uploadSlip",
-      base64: dataUrl,
-      mimeType: "image/jpeg",
-      category: key
-    };
+    var payload = { action: "uploadSlip", base64: dataUrl, mimeType: "image/jpeg", category: key };
 
     getAddonApiUrl().then(function (apiUrl) {
       if (apiUrl) {
@@ -348,10 +511,7 @@ function onSlipFilePicked(key, inputEl) {
       }
       if (typeof google !== "undefined" && google.script && google.script.run) {
         return new Promise(function (resolve, reject) {
-          google.script.run
-            .withSuccessHandler(resolve)
-            .withFailureHandler(reject)
-            .uploadSlipToDrive(payload);
+          google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).uploadSlipToDrive(payload);
         });
       }
       throw new Error("API URL नहीं मिला");
@@ -660,9 +820,7 @@ function renderDrumHistModal() {
       '</div>' +
     '</div>';
 
-  var fills = (D.expenses || []).filter(function (e) {
-    return e && e.cat === "डीजल" && e.payMode === "ड्रम स्टॉक";
-  });
+  var fills = (D.expenses || []).filter(function (e) { return e && e.cat === "डीजल" && e.payMode === "ड्रम स्टॉक"; });
   html += '<div style="font-size:11.5px;font-weight:900;color:#b91c1c;margin:6px 0 4px">⛽ ट्रैक्टर में डाला गया डीजल (' + fills.length + ')</div>';
   if (!fills.length) {
     html += '<div style="font-size:11px;color:#94a3b8;padding:4px 0 8px">ड्रम से ट्रैक्टर में कोई एंट्री नहीं है</div>';
@@ -678,14 +836,11 @@ function renderDrumHistModal() {
         '<div style="display:flex;gap:4px;flex-shrink:0">' +
           '<button type="button" class="ib ie" onclick="openDrumEntryEdit(\'exp\',\'' + e.id + '\')" title="एडिट करें">✏️</button>' +
           '<button type="button" class="ib id" onclick="delDrumEntry(\'exp\',\'' + e.id + '\')" title="डिलीट करें">🗑️</button>' +
-        '</div>' +
-      '</div>';
+        '</div></div>';
     }).join("");
   }
 
-  var buys = (D.pumpLedger || []).filter(function (p) {
-    return p && p.type === "buy" && String(p.id || "").indexOf("PMP-EXP-") !== 0;
-  });
+  var buys = (D.pumpLedger || []).filter(function (p) { return p && p.type === "buy" && String(p.id || "").indexOf("PMP-EXP-") !== 0; });
   html += '<div style="font-size:11.5px;font-weight:900;color:#15803d;margin:10px 0 4px">🛢️ ड्रम डीजल खरीद (' + buys.length + ')</div>';
   if (!buys.length) {
     html += '<div style="font-size:11px;color:#94a3b8;padding:4px 0">कोई ड्रम खरीद एंट्री नहीं है</div>';
@@ -703,8 +858,7 @@ function renderDrumHistModal() {
         '<div style="display:flex;gap:4px;flex-shrink:0">' +
           '<button type="button" class="ib ie" onclick="openDrumEntryEdit(\'pump\',\'' + p.id + '\')" title="एडिट करें">✏️</button>' +
           '<button type="button" class="ib id" onclick="delDrumEntry(\'pump\',\'' + p.id + '\')" title="डिलीट करें">🗑️</button>' +
-        '</div>' +
-      '</div>';
+        '</div></div>';
     }).join("");
   }
 
@@ -728,37 +882,27 @@ function openDrumEntryEdit(kind, id) {
     var e = (D.expenses || []).find(function (x) { return x.id === id; });
     if (!e) return;
     $("deTitle").innerText = "✏️ ट्रैक्टर में डाला डीजल एडिट";
-    $("deTrWrap").style.display = "block";
-    $("dePumpWrap").style.display = "none";
-    $("deRtWrap").style.display = "none";
-    $("deAmtWrap").style.display = "block";
+    $("deTrWrap").style.display = "block"; $("dePumpWrap").style.display = "none";
+    $("deRtWrap").style.display = "none"; $("deAmtWrap").style.display = "block";
     $("deBuyExtra").style.display = "none";
-
     $("deTr").innerHTML =
       '<option value="1">T-1: ' + escAddHtml(D.settings.t1Model) + '</option>' +
       '<option value="2">T-2: ' + escAddHtml(D.settings.t2Model) + '</option>';
     $("deTr").value = (+e.tractorId === 2) ? "2" : "1";
-    $("deDt").value = recISO(e);
-    $("deLtr").value = +e.litre || 0;
-    $("deAmt").value = +e.amt || 0;
-    $("deNt").value = e.note || "";
+    $("deDt").value = recISO(e); $("deLtr").value = +e.litre || 0;
+    $("deAmt").value = +e.amt || 0; $("deNt").value = e.note || "";
   } else {
     var p = (D.pumpLedger || []).find(function (x) { return x.id === id; });
     if (!p) return;
     $("deTitle").innerText = "✏️ ड्रम डीजल खरीद एडिट";
-    $("deTrWrap").style.display = "none";
-    $("dePumpWrap").style.display = "block";
-    $("deRtWrap").style.display = "block";
-    $("deAmtWrap").style.display = "none";
+    $("deTrWrap").style.display = "none"; $("dePumpWrap").style.display = "block";
+    $("deRtWrap").style.display = "block"; $("deAmtWrap").style.display = "none";
     $("deBuyExtra").style.display = "grid";
-
     $("deDt").value = p.dateISO || offISO(0);
     $("dePump").value = p.pumpName || D.settings.defaultPumpName || "पेट्रोल पंप";
     $("deLtr").value = +p.litre || 0;
     $("deRt").value = +p.ratePerLitre || (p.litre > 0 ? rnd((+p.credit || 0) / (+p.litre || 1)) : 0);
-    $("deBuyAmt").value = +p.credit || 0;
-    $("deMd").value = p.payMode || "उधार";
-    $("deNt").value = p.note || "";
+    $("deBuyAmt").value = +p.credit || 0; $("deMd").value = p.payMode || "उधार"; $("deNt").value = p.note || "";
   }
   show("drumEditModal");
 }
@@ -775,37 +919,27 @@ function onDrumEditCalc() {
 }
 
 function saveDrumEntryEdit() {
-  var iso = $("deDt").value || offISO(0);
-  var ds = dispISO(iso).s;
-  var ltr = +$("deLtr").value || 0;
-  var nt = $("deNt").value.trim();
+  var iso = $("deDt").value || offISO(0), ds = dispISO(iso).s;
+  var ltr = +$("deLtr").value || 0, nt = $("deNt").value.trim();
 
   if (drumEditCtx.kind === "exp") {
     var e = (D.expenses || []).find(function (x) { return x.id === drumEditCtx.id; });
     if (!e) return;
     if (ltr <= 0) { alertBox("कृपया सही लीटर मात्रा भरें।", "⚠️"); return; }
     var tr = +$("deTr").value === 2 ? 2 : 1;
-    e.dateISO = iso;
-    e.date = ds;
-    e.tractorId = tr;
+    e.dateISO = iso; e.date = ds; e.tractorId = tr;
     e.tractorName = tr === 1 ? D.settings.t1Model : D.settings.t2Model;
-    e.litre = rnd(ltr);
-    e.amt = Math.max(0, +$("deAmt").value || 0);
-    e.note = nt;
+    e.litre = rnd(ltr); e.amt = Math.max(0, +$("deAmt").value || 0); e.note = nt;
     toast("✅ डीजल एंट्री अपडेट हो गई!");
   } else {
     var p = (D.pumpLedger || []).find(function (x) { return x.id === drumEditCtx.id; });
     if (!p) return;
     var amt = Math.max(0, +$("deBuyAmt").value || 0);
     if (ltr <= 0 && amt <= 0) { alertBox("कृपया सही लीटर या राशि भरें।", "⚠️"); return; }
-    p.dateISO = iso;
-    p.dateDisplay = ds;
+    p.dateISO = iso; p.dateDisplay = ds;
     p.pumpName = $("dePump").value.trim() || "पेट्रोल पंप";
-    p.litre = rnd(ltr);
-    p.ratePerLitre = rnd(+$("deRt").value || (ltr > 0 ? (amt / ltr) : 0));
-    p.credit = rnd(amt);
-    p.payMode = $("deMd").value || "उधार";
-    p.note = nt;
+    p.litre = rnd(ltr); p.ratePerLitre = rnd(+$("deRt").value || (ltr > 0 ? (amt / ltr) : 0));
+    p.credit = rnd(amt); p.payMode = $("deMd").value || "उधार"; p.note = nt;
     toast("✅ ड्रम खरीद एंट्री अपडेट हो गई!");
   }
 
@@ -990,12 +1124,13 @@ function hookAddonFunctions() {
 }
 
 function addonsInit() {
-  if (typeof D === "undefined") return;
+  if (typeof D === "undefined" || !isAppAuthorized()) return;
   injectSunModeStyle();
   injectSunToggleBtn();
   injectSlipUploadBars();
   renderKhataPortalCard();
   ensurePbPortalBtn();
+  injectLogoutBtnInLoginModal();
   hookAddonFunctions();
   decorateDashSlips();
   decorateExpSlips();
@@ -1005,10 +1140,16 @@ function addonsInit() {
   addonsBooted = true;
 }
 
+// init() से पहले सुरक्षा लॉक जाँचें — अनधिकृत फोन पर init() व डेटा लोड बिल्कुल नहीं चलेगा
 if (typeof init === "function" && !init._addonWrapped) {
-  var _origInitForAddons = init;
+  _origInitSaved = init;
   init = function () {
-    _origInitForAddons();
+    if (!isAppAuthorized()) {
+      showAppLockGate();
+      return;
+    }
+    document.body.classList.remove("app-locked");
+    _origInitSaved();
     addonsInit();
   };
   init._addonWrapped = true;
@@ -1016,6 +1157,7 @@ if (typeof init === "function" && !init._addonWrapped) {
 
 (function autoBootAddons() {
   var check = function () {
+    if (!isAppAuthorized()) { showAppLockGate(); return; }
     if (!addonsBooted && typeof D !== "undefined") addonsInit();
   };
   if (document.readyState === "loading") {
