@@ -1,7 +1,7 @@
 /* =========================================================
- * js_suite.js — 5 स्मार्ट बिज़नेस फीचर्स (ऑटो-स्टार्ट सुरक्षा सहित)
+ * js_suite.js — 5 स्मार्ट बिज़नेस फीचर्स (लाइव GPS इंजन v19 सहित)
  * 1. सुबह का ड्राइवर रूट-चार्ट (1-क्लिक WhatsApp)
- * 2. खेत नापने का GPS बीघा / कट्ठा / एकड़ कैलकुलेटर
+ * 2. खेत नापने का लाइव GPS बीघा / कट्ठा / एकड़ कैलकुलेटर
  * 3. ट्रैक्टर कागज़ात, बीमा व ड्राइवर लाइसेंस एक्सपायरी अलर्ट
  * 4. बोलकर एंट्री (हिंदी Voice Input 🎤)
  * 5. 1-क्लिक लोकल बैकअप डाउनलोड व रीस्टोर (.json)
@@ -9,6 +9,9 @@
 
 var gpsPolyPts = [];
 var gpsCalcResult = { sqFt: 0, bigha: 0, kattha: 0, acre: 0 };
+var gpsWatchId = null;
+var gpsLivePos = null;
+var gpsBusy = false;
 var edDocId = null;
 var activeVoiceRec = null;
 var activeVoiceBtn = null;
@@ -53,7 +56,6 @@ function suiteInit() {
 // ऑटो UI बटन इंजेक्शन
 // =========================================================
 function injectSuiteButtons() {
-  // 1. बुकिंग टैब में '📲 ड्राइवर रूट-चार्ट' बटन
   var bkDateBar = $("bkBoldDate");
   if (bkDateBar && !$("btnRouteChart")) {
     var rBtn = document.createElement("button");
@@ -66,7 +68,6 @@ function injectSuiteButtons() {
     bkDateBar.parentNode.insertBefore(rBtn, bkDateBar.nextSibling);
   }
 
-  // 2. कृषि मशीन टैब में '📐 खेत नापें (GPS)' बटन
   var mcRatesBtn = $("btnMcRates");
   if (mcRatesBtn && !$("btnOpenBigha")) {
     var bBtn = document.createElement("button");
@@ -78,7 +79,6 @@ function injectSuiteButtons() {
     mcRatesBtn.parentNode.insertBefore(bBtn, mcRatesBtn);
   }
 
-  // 3. डैशबोर्ड पर कागज़ात अलर्ट बॉक्स
   var srvBox = $("srvBox");
   if (srvBox && !$("docAlertBox")) {
     var dBox = document.createElement("div");
@@ -88,7 +88,6 @@ function injectSuiteButtons() {
     srvBox.parentNode.insertBefore(dBox, srvBox.nextSibling);
   }
 
-  // सेटिंग्स टैब में '📄 ट्रैक्टर कागज़ात / बीमा' बटन
   var setTab = $("tabSettings");
   if (setTab && !$("btnOpenDocsSet")) {
     var hrBtn = setTab.querySelector("button[onclick*='openHourModal']");
@@ -246,10 +245,13 @@ function copyRouteTxt() {
 }
 
 // =========================================================
-// 2. खेत नापने का GPS बीघा / कट्ठा / एकड़ कैलकुलेटर
+// 2. खेत नापने का लाइव GPS बीघा / कट्ठा / एकड़ कैलकुलेटर
 // =========================================================
 function ensureBighaModal() {
+  if ($("alModal")) $("alModal").style.zIndex = "5001";
+  if ($("cfModal")) $("cfModal").style.zIndex = "5000";
   if ($("bighaModal")) return;
+
   var div = document.createElement("div");
   div.id = "bighaModal";
   div.className = "ov";
@@ -258,7 +260,7 @@ function ensureBighaModal() {
     '<div class="mbox" style="max-width:430px">' +
       '<div class="fl" style="margin-bottom:8px;border-bottom:1px solid #e2e8f0;padding-bottom:6px">' +
         '<span style="font-weight:900;font-size:15px;color:#15803d">📐 खेत क्षेत्रफल कैलकुलेटर (GPS + फीट)</span>' +
-        '<button type="button" onclick="hide(\'bighaModal\')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 9px;font-weight:800;cursor:pointer">✕</button>' +
+        '<button type="button" onclick="closeBighaModal()" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 9px;font-weight:800;cursor:pointer">✕</button>' +
       '</div>' +
 
       '<div class="fl" style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:11px">' +
@@ -275,12 +277,16 @@ function ensureBighaModal() {
       '</div>' +
 
       '<div id="bgGpsPane">' +
-        '<div style="font-size:11px;color:#475569;margin-bottom:7px;line-height:1.4">खेत के हर कोने पर जाकर <strong>📍 कोना जोड़ें</strong> दबाएँ (कम से कम 3 कोने)।</div>' +
+        '<div id="bgGpsStatus" style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;padding:7px 9px;margin-bottom:7px;font-size:11px;font-weight:800;color:#334155;line-height:1.4">' +
+          '🟡 GPS सिग्नल चालू किया जा रहा है...' +
+        '</div>' +
+        '<div style="font-size:10.5px;color:#475569;margin-bottom:7px;line-height:1.35">खेत के हर कोने पर जाकर <strong>📍 कोना जोड़ें</strong> दबाएँ (कम से कम 3 कोने)।</div>' +
         '<div class="g2" style="margin-bottom:7px">' +
-          '<button type="button" class="btn b-grn" onclick="addGpsCorner()" style="padding:9px;font-size:12px">📍 कोना जोड़ें (GPS)</button>' +
-          '<div style="display:flex;gap:5px">' +
-            '<button type="button" class="tbtn" onclick="undoGpsCorner()" style="font-size:11px">↩️ हटाएँ</button>' +
-            '<button type="button" class="tbtn" onclick="clearGpsCorners()" style="font-size:11px;color:#dc2626">🗑️ रीसेट</button>' +
+          '<button type="button" id="bgAddCornerBtn" class="btn b-grn" onclick="addGpsCorner()" style="padding:9px;font-size:12px">📍 कोना जोड़ें (GPS)</button>' +
+          '<div style="display:flex;gap:4px">' +
+            '<button type="button" class="tbtn" onclick="restartBighaGpsWatch()" style="font-size:11px;padding:6px 4px" title="GPS रिफ्रेश">🔄</button>' +
+            '<button type="button" class="tbtn" onclick="undoGpsCorner()" style="font-size:11px;padding:6px 4px">↩️ हटाएँ</button>' +
+            '<button type="button" class="tbtn" onclick="clearGpsCorners()" style="font-size:11px;padding:6px 4px;color:#dc2626">🗑️</button>' +
           '</div>' +
         '</div>' +
         '<div id="bgPolySvg" style="display:none;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px;text-align:center;margin-bottom:7px"></div>' +
@@ -317,12 +323,105 @@ function ensureBighaModal() {
   document.body.appendChild(div);
 }
 
+function setGpsStatusUI(kind, html) {
+  var el = $("bgGpsStatus");
+  if (!el) return;
+  if (kind === "ok") {
+    el.style.background = "#f0fdf4";
+    el.style.borderColor = "#86efac";
+    el.style.color = "#166534";
+  } else if (kind === "err") {
+    el.style.background = "#fef2f2";
+    el.style.borderColor = "#fca5a5";
+    el.style.color = "#b91c1c";
+  } else {
+    el.style.background = "#fffbeb";
+    el.style.borderColor = "#fcd34d";
+    el.style.color = "#92400e";
+  }
+  el.innerHTML = html;
+}
+
+function stopBighaGpsWatch() {
+  if (gpsWatchId !== null && navigator.geolocation) {
+    try { navigator.geolocation.clearWatch(gpsWatchId); } catch (e) {}
+  }
+  gpsWatchId = null;
+}
+
+function startBighaGpsWatch(lowAccFallback) {
+  stopBighaGpsWatch();
+  if (!navigator.geolocation) {
+    setGpsStatusUI("err", "🔴 इस ब्राउज़र में GPS उपलब्ध नहीं है। '📏 फीट' टैब का उपयोग करें।");
+    return;
+  }
+
+  setGpsStatusUI("wait", lowAccFallback
+    ? "🟡 नेटवर्क-GPS से लोकेशन खोजी जा रही है..."
+    : "🟡 GPS सिग्नल खोजा जा रहा है... (खुले खेत में 3–5 सेकंड रुकें)");
+
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: "geolocation" }).then(function (st) {
+        if (st && st.state === "denied") {
+          setGpsStatusUI("err", "🔒 Location अनुमति ब्लॉक है! Chrome एड्रेस बार (ताला/सेटिंग आइकन) ➔ Permissions ➔ Location को 'Allow' करें।");
+        }
+      }).catch(function () {});
+    }
+  } catch (e) {}
+
+  gpsWatchId = navigator.geolocation.watchPosition(
+    function (pos) {
+      var acc = Math.round(pos.coords.accuracy || 0);
+      gpsLivePos = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        acc: acc,
+        ts: Date.now()
+      };
+      var quality = acc <= 12 ? "🟢 लाइव GPS लॉक (बढ़िया)" : (acc <= 30 ? "🟢 लाइव GPS तैयार" : "🟡 GPS मिला (कमज़ोर सिग्नल)");
+      setGpsStatusUI(acc <= 30 ? "ok" : "wait",
+        quality + " — सटीकता: <strong>±" + acc + "m</strong><br>" +
+        '<span style="font-size:10px;opacity:.85">📍 ' + gpsLivePos.lat.toFixed(6) + ", " + gpsLivePos.lng.toFixed(6) + "</span>"
+      );
+    },
+    function (err) {
+      var code = err && err.code;
+      if (code === 1) {
+        stopBighaGpsWatch();
+        setGpsStatusUI("err", "🔒 Location अनुमति बंद है! ऊपर Chrome एड्रेस बार (ताला/सेटिंग आइकन) ➔ Permissions ➔ Location ➔ Allow करें, फिर 🔄 दबाएँ।");
+      } else if (!lowAccFallback) {
+        startBighaGpsWatch(true);
+      } else if (code === 2) {
+        setGpsStatusUI("err", "📍 फोन की Location (GPS) बंद है या सिग्नल नहीं मिल रहा। ऊपर से Location चालू करके 🔄 दबाएँ।");
+      } else {
+        setGpsStatusUI("wait", "⏱️ GPS सिग्नल धीमा है। खुले आसमान के नीचे 🔄 दबाकर दोबारा कोशिश करें।");
+      }
+    },
+    { enableHighAccuracy: !lowAccFallback, timeout: 15000, maximumAge: lowAccFallback ? 15000 : 2000 }
+  );
+}
+
+function restartBighaGpsWatch() {
+  gpsLivePos = null;
+  startBighaGpsWatch(false);
+  toast("🔄 GPS सिग्नल रिफ्रेश किया जा रहा है...");
+}
+
 function openBighaModal() {
   ensureSuiteData();
   ensureBighaModal();
   $("bgSqFtSet").value = D.settings.bighaSqFt || 27225;
   renderGpsPolyUI();
   show("bighaModal");
+  if ($("bgGpsPane") && $("bgGpsPane").style.display !== "none") {
+    startBighaGpsWatch(false);
+  }
+}
+
+function closeBighaModal() {
+  stopBighaGpsWatch();
+  hide("bighaModal");
 }
 
 function setBgMode(m) {
@@ -330,8 +429,13 @@ function setBgMode(m) {
   $("bgTabMan").className = m === "man" ? "tbtn act" : "tbtn";
   $("bgGpsPane").style.display = m === "gps" ? "block" : "none";
   $("bgManPane").style.display = m === "man" ? "block" : "none";
-  if (m === "gps") calcGpsPolyArea();
-  else calcManArea();
+  if (m === "gps") {
+    calcGpsPolyArea();
+    startBighaGpsWatch(false);
+  } else {
+    stopBighaGpsWatch();
+    calcManArea();
+  }
 }
 
 function onBighaSetChg() {
@@ -343,24 +447,93 @@ function onBighaSetChg() {
   }
 }
 
+function gpsDistMeters(a, b) {
+  var rad = Math.PI / 180;
+  var dx = (b.lng - a.lng) * rad * 6378137 * Math.cos(((a.lat + b.lat) / 2) * rad);
+  var dy = (b.lat - a.lat) * rad * 6378137;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function pushGpsCornerPoint(lat, lng, acc) {
+  var pt = { lat: lat, lng: lng, acc: Math.round(acc || 0) };
+  var sameSpot = false;
+  if (gpsPolyPts.length) {
+    sameSpot = gpsDistMeters(gpsPolyPts[gpsPolyPts.length - 1], pt) < 1;
+  }
+  gpsPolyPts.push(pt);
+  renderGpsPolyUI();
+  calcGpsPolyArea();
+  toast(sameSpot
+    ? ("✅ कोना #" + gpsPolyPts.length + " जुड़ा (अगले कोने पर चलकर फिर दबाएँ)")
+    : ("✅ कोना #" + gpsPolyPts.length + " जुड़ गया (±" + pt.acc + "m)"));
+}
+
+function setCornerBtnBusy(busy) {
+  gpsBusy = !!busy;
+  var btn = $("bgAddCornerBtn");
+  if (!btn) return;
+  btn.disabled = gpsBusy;
+  btn.innerText = gpsBusy ? "⏳ GPS लिया जा रहा..." : "📍 कोना जोड़ें (GPS)";
+}
+
 function addGpsCorner() {
-  if (!navigator.geolocation) { alertBox("इस ब्राउज़र में GPS उपलब्ध नहीं है।", "⚠️"); return; }
+  if (!navigator.geolocation) {
+    alertBox("इस ब्राउज़र में GPS उपलब्ध नहीं है।", "⚠️");
+    return;
+  }
+  if (gpsBusy) {
+    toast("⏳ लोकेशन ली जा रही है, 2 सेकंड रुकें...");
+    return;
+  }
+
+  // यदि लाइव GPS पिछले 25 सेकंड में लॉक हो चुका है तो 0 सेकंड में कोना जोड़ें
+  if (gpsLivePos && (Date.now() - gpsLivePos.ts) < 25000) {
+    pushGpsCornerPoint(gpsLivePos.lat, gpsLivePos.lng, gpsLivePos.acc);
+    return;
+  }
+
+  // अन्यथा सीधे हाई-एक्युरेसी -> नेटवर्क-GPS फ़ॉलबैक से लोकेशन लें
+  setCornerBtnBusy(true);
   toast("📍 कोने का GPS लिया जा रहा है...");
+
+  var onGot = function (pos) {
+    setCornerBtnBusy(false);
+    var acc = Math.round(pos.coords.accuracy || 0);
+    gpsLivePos = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: acc, ts: Date.now() };
+    setGpsStatusUI(acc <= 30 ? "ok" : "wait",
+      "🟢 GPS लॉक — सटीकता: <strong>±" + acc + "m</strong><br>" +
+      '<span style="font-size:10px;opacity:.85">📍 ' + gpsLivePos.lat.toFixed(6) + ", " + gpsLivePos.lng.toFixed(6) + "</span>"
+    );
+    pushGpsCornerPoint(gpsLivePos.lat, gpsLivePos.lng, acc);
+    if (gpsWatchId === null) startBighaGpsWatch(false);
+  };
+
+  var onFail = function (err) {
+    setCornerBtnBusy(false);
+    var code = err && err.code;
+    if (code === 1) {
+      setGpsStatusUI("err", "🔒 Location अनुमति ब्लॉक है! Chrome एड्रेस बार (ताला आइकन) ➔ Permissions ➔ Location ➔ Allow करें।");
+      alertBox("Location अनुमति बंद है।\n\nChrome में ऊपर बाईं तरफ ताला/सेटिंग आइकन ➔ Permissions ➔ Location को 'Allow' करें।", "🔒");
+    } else if (code === 2) {
+      setGpsStatusUI("err", "📍 फोन की Location बंद है या GPS सिग्नल नहीं मिल रहा।");
+      alertBox("फोन की Location (GPS) बंद है या सिग्नल नहीं मिल रहा।\n\nफोन की Settings ➔ Location ➔ Google Location Accuracy चालू करके पुनः प्रयास करें।", "📍");
+    } else {
+      setGpsStatusUI("wait", "⏱️ GPS सिग्नल मिलने में समय लगा। खुले खेत में 🔄 दबाकर दोबारा प्रयास करें।");
+      alertBox("GPS सिग्नल नहीं मिला। खुले खेत में 5 सेकंड रुककर पहले 🔄 रिफ्रेश दबाएँ, फिर 'कोना जोड़ें' दबाएँ।", "⏱️");
+    }
+  };
+
   navigator.geolocation.getCurrentPosition(
-    function (pos) {
-      gpsPolyPts.push({
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-        acc: Math.round(pos.coords.accuracy || 0)
-      });
-      renderGpsPolyUI();
-      calcGpsPolyArea();
-      toast("✅ कोना #" + gpsPolyPts.length + " जुड़ गया (±" + Math.round(pos.coords.accuracy || 0) + "m)");
+    onGot,
+    function (err) {
+      if (err && err.code === 1) { onFail(err); return; }
+      navigator.geolocation.getCurrentPosition(
+        onGot,
+        onFail,
+        { enableHighAccuracy: false, timeout: 12000, maximumAge: 15000 }
+      );
     },
-    function () {
-      alertBox("GPS सिग्नल नहीं मिला। खुले खेत में Location चालू करके पुनः प्रयास करें।", "📍");
-    },
-    { enableHighAccuracy: true, timeout: 14000, maximumAge: 0 }
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 }
   );
 }
 
@@ -388,7 +561,7 @@ function renderGpsPolyUI() {
   box.innerHTML = gpsPolyPts.map(function (pt, idx) {
     return '<div class="fl" style="padding:3px 6px;background:#f8fafc;border-radius:5px;margin-bottom:3px;border:1px solid #e2e8f0">' +
       '<span><strong>कोना #' + (idx + 1) + ':</strong> ' + pt.lat.toFixed(5) + ', ' + pt.lng.toFixed(5) + '</span>' +
-      '<span style="color:' + (pt.acc <= 10 ? "#16a34a" : "#d97706") + ';font-weight:800">±' + pt.acc + 'm</span></div>';
+      '<span style="color:' + (pt.acc <= 12 ? "#16a34a" : "#d97706") + ';font-weight:800">±' + pt.acc + 'm</span></div>';
   }).join("");
 
   if (svgBox && gpsPolyPts.length >= 3) {
@@ -464,7 +637,7 @@ function applyAreaToMachine(unit) {
   var val = unit === "बीघा" ? gpsCalcResult.bigha : (unit === "कट्ठा" ? gpsCalcResult.kattha : gpsCalcResult.acre);
   if (!val || val <= 0) { alertBox("पहले खेत का क्षेत्रफल निकालें।", "⚠️"); return; }
 
-  hide("bighaModal");
+  closeBighaModal();
   switchTab("machines");
   if (typeof mcRows !== "undefined") {
     if (!mcRows.length && typeof mcAddRow === "function") mcAddRow();
@@ -535,7 +708,6 @@ function ensureDocsModal() {
         '<span style="font-weight:900;font-size:15px;color:#0e7490">📄 ट्रैक्टर कागज़ात, बीमा व लाइसेंस</span>' +
         '<button type="button" onclick="hide(\'docsModal\')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 9px;font-weight:800;cursor:pointer">✕</button>' +
       '</div>' +
-
       '<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:9px;padding:9px;margin-bottom:10px">' +
         '<div id="docEBan" class="eban"><span>✏️ कागज़ात एडिट</span><button type="button" onclick="cancelEditDoc()" style="background:#fff;border:1px solid #d97706;color:#92400e;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:800">रद्द</button></div>' +
         '<div class="g2" style="margin-bottom:6px">' +
@@ -556,7 +728,6 @@ function ensureDocsModal() {
         '<input id="dcNt" class="inp" placeholder="नोट / एजेंट का नाम (वैकल्पिक)" style="padding:7px;font-size:12px;margin-bottom:7px">' +
         '<button type="button" id="bSaveDoc" class="btn b-cyn" onclick="saveDocItem()" style="padding:8px;font-size:12.5px">💾 कागज़ सेव करें</button>' +
       '</div>' +
-
       '<div id="docsListBox"></div>' +
     '</div>';
   document.body.appendChild(div);
@@ -844,7 +1015,6 @@ function handleLocalRestoreFile(input) {
   reader.readAsText(file);
 }
 
-// ऑटो-स्टार्ट सुरक्षा: यदि js_core.js से कॉल न भी हुआ हो तो अपने आप चालू हो जाए
 (function autoBootSuite() {
   var run = function () {
     try { if (typeof suiteInit === "function") suiteInit(); } catch (e) {}
